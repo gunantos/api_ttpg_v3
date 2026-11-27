@@ -11,6 +11,7 @@ type Config struct {
 	MainDSN       string
 	PenginapanDSN string
 	UsersDSN      string
+	BusDSN        string
 	MongoURI      string
 	JWTSecret     string
 	Port          string
@@ -39,6 +40,7 @@ func Load() *Config {
 		MainDSN:       getEnv("MAIN_DSN", "api2:andtho1989@tcp(192.168.1.3:3306)/ttpg?parseTime=true"),
 		PenginapanDSN: getEnv("PENGINAPAN_DSN", "api2:andtho1989@tcp(192.168.1.3:3306)/ttpg_penginapan?parseTime=true"),
 		UsersDSN:      getEnv("USERS_DSN", "api2:andtho1989@tcp(192.168.1.3:3306)/ttpg_users?parseTime=true"),
+		BusDSN:        getEnv("BUS_DSN", "api2:andtho1989@tcp(192.168.1.3:3306)/ttpg_bus_masuk?parseTime=true"),
 		MongoURI:      getEnv("MONGO_URI", "mongodb://admin:Andtho1989@192.168.1.3:27017/?authSource=admin&directConnection=true"),
 		JWTSecret:     getEnv("JWT_SECRET", "ttpg-secret-key-change-in-production"),
 		Port:          getEnv("PORT", "3080"),

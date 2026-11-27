@@ -1,6 +1,6 @@
 # TTPG — Terminal Terpadu Pulogebang API
 
-API Go (Gin) untuk gate, boardingpass, checkin mandiri, master tujuan/PO, manajemen boarding berbasis MongoDB, dan modul penginapan (kamar, tamu, pembayaran). Menggunakan empat database MySQL (`ttpg_users`, `ttpg_auth`, `ttpg`, `ttpg_penginapan`) dan MongoDB (`ttpg`).
+API Go (Gin) untuk gate, boardingpass, checkin mandiri, master tujuan/PO, manajemen boarding berbasis MongoDB, modul penginapan (kamar, tamu, pembayaran), dan **sistem bus masuk terminal** (entry, retribusi, gate, ANPR). Menggunakan lima database MySQL (`ttpg_users`, `ttpg_auth`, `ttpg`, `ttpg_penginapan`, `ttpg_bus_masuk`) dan MongoDB (`ttpg`).
 
 ## Fitur
 
@@ -10,6 +10,7 @@ API Go (Gin) untuk gate, boardingpass, checkin mandiri, master tujuan/PO, manaje
 - **Boardingpass**: list (filter+limit/offset), create/get, update/delete (soft), print (cetak HTML + QR)
 - **Master data**: `tbl_tujuan`, `tbl_po`, `tbl_bus` (autocomplete `/bus`), dokumen `boarding` di MongoDB dengan pembatasan `po_id` per user
 - **Penginapan** (`/penginapan/*`): master lokasi/kamar/layout, check-in multi-tamu, pembayaran (1 payment → banyak tamu, alokasi per tamu), pindah kamar, check-out, history, **struk pembayaran** (`GET /penginapan/payments/:id/receipt`, public, HTML 78mm + `?autoprint=1`), **QRIS** (`GET /penginapan/qris` dari config `qris_payload`), **payment gateway Midtrans, Xendit & AINO** (provider dipilih via config DB `payment_gateway`; `POST /penginapan/payments/:id/pay` + webhook public; Midtrans via `/v2/charge`, Xendit via `/qr_codes`, **AINO via `/payment/v1/request` — QRIS MPM + VA (`va_bca/bni/bri/mandiri`) + Finish Notify (`POST /penginapan/webhooks/aino`)**, plus **`POST /penginapan/payments/:id/query`** untuk inquiry status AINO `/payment/v1/inquiry`; auth & signature diverifikasi live terhadap sandbox), **field turunan `available`** di semua response kamar (`true` bila kamar kosong — kemudahan client cek ketersediaan), **foto KTP per tamu** (`POST/GET/DELETE /penginapan/guests/:id/ktp`, multipart ≤5MB JPG/PNG/WebP, disimpan di `$UPLOAD_DIR/ktp`), **foto KTP/tiket opsional pada boardingpass** (`POST/GET/DELETE /boardingpass/:id/ktp` dan `/boardingpass/:id/tiket`, multipart ≤5MB JPG/PNG/WebP, disimpan di `$UPLOAD_DIR/boardingpass/{ktp|tiket}`) — `POST /boardingpass` juga menerima multipart dengan field data + file opsional (`ktp`/`ktp_file`, `tiket`/`ticket`/`file`) untuk upload langsung saat create, **hold pembayaran cash** (config DB `payment_hold_minutes`, default 15 menit → payment `pending` cash otomatis batal + tamu belum lunas di-check-out otomatis → kamar `available`) — DB khusus `ttpg_penginapan` (GORM, AutoMigrate)
+- **Bus masuk terminal** (`/bus/*`, DB `ttpg_bus_masuk`): entry bus + **foto ANPR (nopol) & body bus** dari kamera Hikvision (ISAPI, IP/user/pass lewat config), `ai_nopol` + fallback input petugas (nopol tak terdaftar tetap dicatat dengan keterangan), aturan retribusi **24 jam** (rolling / per hari kalender / setiap kali masuk, WIB), bayar **tunai / kartu emoney AIONO / QRIS AINO**, **struk 88mm** berisi bukti bayar + **QR token unik internal** untuk scan petugas, scan token → server perintahkan **buka palang**, keluar cukup tap/scan (tanpa biaya). Data bus/trayek/tujuan dibaca dari `ttpg.tbl_bus`, `terminal_trayek_main`, `tbl_tujuan`. Detail: [`docs/bus-masuk.md`](docs/bus-masuk.md)
 - **WebSocket** (`GET /ws?token=<JWT>`): push real-time perubahan kamar (create/update/status/occupancy/delete) dan tamu (checkin/checkout/pindah) ke semua client terautentikasi
 - **Dokumentasi interaktif** (`GET /docs`, public): halaman HTML dengan parameter, body, contoh respons, dan snippet **cURL / PHP / Python / Node.js / Go** per endpoint — plus fitur "Coba" (request langsung dari browser)
 - **Aktivitas & Log** (`GET /activity`, public): halaman riwayat request per user — status, data terkirim (query + body, rahasia disamarkan), IP, durasi; filter method/path/status/tanggal + paginasi; API `GET /activity/logs` (user biasa hanya melihat lognya sendiri, admin semua). Log lama dihapus otomatis (`LOG_RETENTION_DAYS`, default 30 hari)
@@ -18,7 +19,7 @@ API Go (Gin) untuk gate, boardingpass, checkin mandiri, master tujuan/PO, manaje
 ## Persyaratan
 
 - Go (lihat `go.mod`)
-- MySQL/MariaDB — empat database: `ttpg_users` (**auth: user/access/api_url/logs — sumber login, JWT, API key, aturan endpoint**), `ttpg_auth` (legacy users/api_keys, tidak lagi dipakai auth), `ttpg` (transaksi), `ttpg_penginapan` (modul penginapan)
+- MySQL/MariaDB — lima database: `ttpg_users` (**auth: user/access/api_url/logs — sumber login, JWT, API key, aturan endpoint**), `ttpg_auth` (legacy users/api_keys, tidak lagi dipakai auth), `ttpg` (transaksi + master bus), `ttpg_penginapan` (modul penginapan), `ttpg_bus_masuk` (modul bus masuk — opsional, fitur nonaktif bila DB tidak tersedia)
 - MongoDB
 
 ## Menjalankan
@@ -29,7 +30,7 @@ API Go (Gin) untuk gate, boardingpass, checkin mandiri, master tujuan/PO, manaje
 #    (atau ikuti scripts/testing/README.md)
 
 # 2. jalankan server (port 3080) — set env DSN bila bukan default produksi
-#    (lokal contoh: AUTH_DSN/MAIN_DSN/PENGINAPAN_DSN/USERS_DSN → 127.0.0.1:13306, MONGO_URI → lokal)
+#    (lokal contoh: AUTH_DSN/MAIN_DSN/PENGINAPAN_DSN/USERS_DSN/BUS_DSN → 127.0.0.1:13306, MONGO_URI → lokal)
 go run main.go
 
 # 3. buka dokumentasi interaktif di browser
@@ -99,7 +100,8 @@ Server sudah listen di **semua interface** (`0.0.0.0`), jadi otomatis bisa diaks
 | `USERS_DSN` | `api2:…@tcp(192.168.1.3:3306)/ttpg_users?parseTime=true` | **DB auth produksi**: `user`, `access`, `api_url`, `logs` |
 | `MAIN_DSN` | `api2:…@tcp(192.168.1.3:3306)/ttpg?parseTime=true` | DB transaksi (terminal_boardingpass, tbl_tujuan, tbl_po) |
 | `PENGINAPAN_DSN` | `api2:…@tcp(192.168.1.3:3306)/ttpg_penginapan?parseTime=true` | DB penginapan (GORM; AutoMigrate saat start) |
-| `UPLOAD_DIR` | `uploads` | Folder upload (foto KTP di `$UPLOAD_DIR/ktp`; relatif terhadap CWD server) |
+| `BUS_DSN` | `api2:…@tcp(192.168.1.3:3306)/ttpg_bus_masuk?parseTime=true` | DB bus masuk (GORM; AutoMigrate saat start). Bila gagal konek, server tetap jalan dengan log warning dan endpoint bus balas 503 |
+| `UPLOAD_DIR` | `uploads` | Folder upload (foto KTP di `$UPLOAD_DIR/ktp`; foto bus di `$UPLOAD_DIR/bus/{anpr,body}`; relatif terhadap CWD server) |
 | `MONGO_URI` | `mongodb://…@192.168.1.3:27017/?authSource=admin&directConnection=true` | MongoDB |
 | `MONGO_DATABASE` | `ttpg` | Nama database Mongo |
 | `MONGO_BOARDING_COLLECTION` | `boarding` | Koleksi boarding |
@@ -137,7 +139,7 @@ internal/
   docs/                  # api.html + docs.go (embed halaman /docs)
   routes/routes.go       # registrasi semua route
 scripts/testing/         # smoke test lokal (400 assert) + reset DB uji + wsclient/
-migrations/mysql/        # 001_create_ttpg_auth.sql, 002_create_ttpg_penginapan.sql (baru), 003_upgrade_penginapan_v2.sql, 004_create_ttpg_users.sql (skema auth + seed lokal), 005_upgrade_payments_gateway.sql (upgrade kolom gateway payments), 006_create_ttpg_vending.sql (tabel vending: machines/configs/media + seed config global), 007_upgrade_guests_ktp.sql (kolom ktp_photo guests), 008_upgrade_boardingpass_images.sql (kolom ktp_photo & ticket_photo terminal_boardingpass), 018_upgrade_vending_media_playlist.sql (kolom purpose/source_url vending_media + tabel playlist/playback; idempoten), 019_create_ttpg_devices.sql (tabel `devices` gabungan vending+signage + salin data lama; idempoten), 020_vending_screensaver_devices.sql (target screensaver per device / semua; idempoten)
+migrations/mysql/        # 001_create_ttpg_auth.sql, 002_create_ttpg_penginapan.sql (baru), 003_upgrade_penginapan_v2.sql, 004_create_ttpg_users.sql (skema auth + seed lokal), 005_upgrade_payments_gateway.sql (upgrade kolom gateway payments), 006_create_ttpg_vending.sql (tabel vending: machines/configs/media + seed config global), 007_upgrade_guests_ktp.sql (kolom ktp_photo guests), 008_upgrade_boardingpass_images.sql (kolom ktp_photo & ticket_photo terminal_boardingpass), 018_upgrade_vending_media_playlist.sql (kolom purpose/source_url vending_media + tabel playlist/playback; idempoten), 019_create_ttpg_devices.sql (tabel `devices` gabungan vending+signage + salin data lama; idempoten), 020_vending_screensaver_devices.sql (target screensaver per device / semua; idempoten), 024_upgrade_payments_aino.sql, 025_upgrade_payments_qr_string.sql (qr_string 4096), 026_create_ttpg_bus_masuk.sql (skema DB bus masuk: entries/payments/configs/gate_events; idempoten)
 docs/api.md              # dokumentasi API lengkap
 ```
 
@@ -195,7 +197,7 @@ go vet ./...
 Smoke test end-to-end (Docker MySQL+Mongo lokal, 400 assert) ada di [`scripts/testing/`](scripts/testing/README.md):
 
 ```bash
-cd scripts/testing && ./reset.sh && ./test_api.sh && ./test_env_flags.sh && ./test_penginapan.sh && ./reset.sh && ./test_ws.sh
+cd scripts/testing && ./reset.sh && ./test_api.sh && ./test_env_flags.sh && ./test_penginapan.sh && ./reset.sh && ./test_ws.sh && ./reset.sh && BASE=http://127.0.0.1:3082 ./test_bus_masuk.sh
 ```
 
 (Reset di tengah wajib — `test_ws.sh` butuh state bersih; lihat `scripts/testing/README.md`.)
@@ -206,6 +208,8 @@ cd scripts/testing && ./reset.sh && ./test_api.sh && ./test_env_flags.sh && ./te
 - **Integrasi AINO (QRIS MPM + VA)**: [`docs/aino-integration.md`](docs/aino-integration.md) — konfigurasi, Generate/Query/Finish Notify, pemetaan status, troubleshooting
 - **Panduan payment**: [`docs/payment-tutorial.md`](docs/payment-tutorial.md) — langkah konfigurasi & alur Midtrans/Xendit/AINO
 - **API Penginapan (khusus frontend)**: [`docs/api-penginapan.md`](docs/api-penginapan.md) — ringkas, contoh request/response, aturan & jebakan; dikirim ke agent/pengembang frontend penginapan
+- **Bus masuk terminal**: [`docs/bus-masuk.md`](docs/bus-masuk.md) — alur entry, aturan 24 jam, pembayaran, gate/ANPR, config, endpoint
+- **Roadmap**: [`docs/roadmap.md`](docs/roadmap.md) — status fitur & rencana lanjutan (bus masuk, parkir, integrasi gate/ANPR/device)
 - **Instruksi agent/kontributor**: [`AGENTS.md`](AGENTS.md) — wajib dibaca; setiap perubahan kode harus memperbarui README ini, `AGENTS.md`, dan `docs/api.md`.
 
 

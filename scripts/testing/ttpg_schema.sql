@@ -84,3 +84,34 @@ VALUES
   ('OLDDATE1', 'TKT-004', 'PO001', 1, 'B 4444 XY', DATE_SUB(CURDATE(), INTERVAL 1 DAY), '11:00:00',
    'Rina Marlina', 'P', 'checkin', NULL, NULL, NULL, 0, 0,
    'loket', NOW(), NOW());
+
+CREATE TABLE IF NOT EXISTS tbl_bus (
+  id_bus INT(11) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  kode VARCHAR(10) NOT NULL DEFAULT '',
+  nopol VARCHAR(20) NOT NULL DEFAULT '',
+  id_po VARCHAR(10) NOT NULL DEFAULT '',
+  nm_perusahaan VARCHAR(50) NOT NULL DEFAULT '',
+  trayek1 VARCHAR(50) NOT NULL DEFAULT '',
+  trayek2 VARCHAR(50) NOT NULL DEFAULT '',
+  jenis_bus ENUM('ac','eco') NOT NULL DEFAULT 'eco',
+  pnp INT(11) NOT NULL DEFAULT 0,
+  status CHAR(1) NOT NULL DEFAULT '1',
+  trayek_main_id INT(11) NULL,
+  UNIQUE KEY uq_bus_kode (kode)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS terminal_trayek_main (
+  id INT(11) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  kode_trayek VARCHAR(35) NOT NULL DEFAULT '',
+  asal INT(11) NOT NULL DEFAULT 0,
+  tujuan INT(11) NOT NULL DEFAULT 0,
+  rute TEXT NULL,
+  panjang INT(11) NOT NULL DEFAULT 0,
+  status CHAR(1) NOT NULL DEFAULT '1'
+) ENGINE=InnoDB;
+
+INSERT IGNORE INTO terminal_trayek_main (id, kode_trayek, asal, tujuan, rute, panjang) VALUES
+  (1, 'T01-JKT-BKS', 1, 2, 'Jakarta - Bekasi', 30);
+
+INSERT IGNORE INTO tbl_bus (id_bus, kode, nopol, id_po, nm_perusahaan, trayek1, trayek2, jenis_bus, pnp, status, trayek_main_id) VALUES
+  (1, 'BUS001', 'B 1234 ABC', 'PO001', 'PO Contoh Utama', 'Jakarta', 'Bekasi', 'ac', 50, '1', 1);

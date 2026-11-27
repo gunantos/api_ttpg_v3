@@ -72,6 +72,16 @@ Sumber kebenaran route: `internal/routes/routes.go`. **Update file ini setiap ad
 | GET | `/penginapan/payment-gateway` | JWT — info gateway aktif (provider, configured) |
 | GET | `/penginapan/qris` | JWT (AuthMiddleware) |
 | GET | `/penginapan/room-histories` | JWT (AuthMiddleware) |
+| POST | `/bus/entries/start` | JWT — entry bus + kamera ANPR + keputusan 24 jam |
+| POST | `/bus/entries/:id/scan`, `/bus/gate/scan` | JWT — verifikasi QR token + perintah buka palang |
+| POST | `/bus/entries/:id/exit` | JWT — catat jam keluar (tanpa biaya) |
+| POST | `/bus/entries/:id/pay/cash`, `/pay/qris`, `/pay/query` | JWT — pembayaran tunai / QRIS AINO / inquiry |
+| GET | `/bus/entries[/:id]`, `/bus/payments`, `/bus/status/:nopol`, `/bus/gate/:id/events` | JWT — monitoring bus masuk |
+| GET | `/bus/entries/:id/photos/:kind` | JWT — foto `anpr`/`body` (fetch-blob) |
+| GET/POST | `/bus/config` | JWT — config tarif, mode 24 jam, AINO, kamera, gate |
+| POST | `/bus/camera/capture` | JWT — uji tangkapan kamera |
+| GET | `/bus/receipt/:id` | Public — struk 88mm + QR token |
+| POST | `/bus/webhooks/payment`, `/bus/webhooks/aino` | Public — push sukses emoney/QRIS & Finish Notify AINO |
 | GET | `/signage/devices` | Seragam† — daftar device digital signage (paginasi + `q`, `status`) |
 | POST | `/signage/devices` | Seragam† — buat device digital signage |
 | PUT | `/signage/devices/:id` | Seragam† — update device digital signage |
@@ -459,6 +469,64 @@ Urut `nopol ASC, id_bus ASC`.
 ```
 
 `400` bila `limit` tidak valid.
+
+---
+
+## Bus Masuk Terminal
+
+Modul bus masuk memakai DB **baru** `ttpg_bus_masuk` (env `BUS_DSN`, tabel `bus_entries`, `bus_payments`, `bus_configs`, `bus_gate_events` — migration `026_create_ttpg_bus_masuk.sql`). Data master (`tbl_bus`, `terminal_trayek_main`, `tbl_tujuan`) tetap dibaca dari DB `ttpg` dan di-snapshot ke entry. Detail lengkap: [`docs/bus-masuk.md`](bus-masuk.md).
+
+### Alur singkat
+
+`bus datang → mainless/gate POST /bus/entries/start → server panggil kamera Hikvision (ANPR + body) → lookup nopol di tbl_bus (boleh tidak terdaftar) → hitung aturan 24 jam → bayar (tunai/emoney AINO/QRIS AINO) → struk 88mm + QR token → scan token → server perintahkan gate buka → exit tap token (tanpa biaya)`.
+
+Mode 24 jam (config `mode_24j`, WIB): `rolling` (24 jam sejak entry lunas terakhir), `calendar` (hari kalender sama), `setiap_masuk` (selalu bayar). Entry gratis tetap mencetak struk + QR token. QR token **selalu valid**.
+
+### Entry
+
+```http
+POST /bus/entries/start              (JWT)
+Content-Type: application/json
+
+{"nopol":"B 1234 ABC","petugas":"loket-1"}
+```
+
+```json
+{"success":true,"data":{"entry_id":1,"token_qr":"<hex32>","nopol":"B 1234 ABC",
+ "ai_nopol":"","terdaftar":true,"asal":"Jakarta","tujuan":"Bekasi",
+ "status_bayar":"belum_bayar","butuh_bayar":true,"tarif":10000,
+ "receipt_url":"/bus/receipt/1"}}
+```
+
+Nopol boleh dikirim manual (fallback petugas). Bila kosong dan `device_id` dikirim, `ai_nopol` dibaca dari kamera ANPR. Nopol tidak ada di `tbl_bus` → `terdaftar:false`, `keterangan:"tidak terdaftar"`, tetap diproses. Multipart opsional: `nopol_photo`, `bus_photo` (JPG/PNG/WebP ≤5MB).
+
+### Pembayaran
+
+```http
+POST /bus/entries/:id/pay/cash       (JWT) → lunas
+POST /bus/entries/:id/pay/qris       (JWT) → {"qr_string":"…","external_id":"BUS-1-…"}
+POST /bus/entries/:id/pay/query      (JWT) → inquiry AINO, paid → lunas
+POST /bus/webhooks/payment           (public) → {"entry_id":1,"method":"emoney","amount":"10000","card_no":"EMONY-1","status":"paid"}
+POST /bus/webhooks/aino              (public) → Finish Notify AINO, format {"responseCode":"200","responseMessage":"Successful"}
+```
+
+Webhook payment mainless juga menerima `token` pengganti `entry_id`, field tambahan disimpan di `raw_callback`. QRIS AINO memakai config `aino_*` + `payment_gateway_callback_url` di `bus_configs`.
+
+### Gate & struk
+
+```http
+POST /bus/gate/scan                  (JWT) {"token":"<hex32>"}
+POST /bus/entries/:id/scan           (JWT) {"token":"<hex32>"}
+POST /bus/entries/:id/exit           (JWT) → {"jam_keluar":"…","status":"keluar","biaya_tambahan":0}
+GET  /bus/receipt/:id?autoprint=1    (public, HTML 88mm)
+GET  /bus/entries/:id/photos/anpr    (JWT, bytes gambar)
+```
+
+`gate_open_url` + `gate_token` dari config dipakai untuk memerintahkan buka palang; hasil command tercatat di `/bus/gate/:id/events`.
+
+### Config
+
+`POST /bus/config` dengan `{"key_configs":"tarif","value_configs":"10000"}` (upsert). Key penting: `tarif`, `mode_24j`, `payment_gateway`, `aino_*`, `payment_gateway_callback_url`, `gate_open_url`, `gate_token`, `hikvision_anpr_url`, `hikvision_anpr_user`, `hikvision_anpr_pass`, `hikvision_anpr_photo_url`, `hikvision_body_photo_url`, `hikvision_body_user`, `hikvision_body_pass`.
 
 ---
 

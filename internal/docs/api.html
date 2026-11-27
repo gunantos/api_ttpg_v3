@@ -183,7 +183,7 @@
     <h3>Ringkasan Auth</h3>
     <table>
       <tr><th>Cara</th><th>Header</th><th>Dipakai untuk</th></tr>
-      <tr><td>Tanpa auth</td><td>—</td><td><code>POST /auth</code>, <code>/boarding/print/:code</code>, <code>/penginapan/payments/:id/receipt</code>, <code>/penginapan/webhooks/{midtrans,xendit,aino}</code>, <code>/ws</code>, <code>/docs</code>, <code>/activity</code></td></tr>
+      <tr><td>Tanpa auth</td><td>—</td><td><code>POST /auth</code>, <code>/boarding/print/:code</code>, <code>/penginapan/payments/:id/receipt</code>, <code>/penginapan/webhooks/{midtrans,xendit,aino}</code>, <code>/bus/receipt/:id</code>, <code>/bus/webhooks/{payment,aino}</code>, <code>/ws</code>, <code>/docs</code>, <code>/activity</code></td></tr>
       <tr><td>JWT</td><td><code>Authorization: Bearer &lt;token&gt;</code></td><td>semua route protected — token dari <code>POST /auth</code>, berlaku 1 minggu</td></tr>
       <tr><td>Basic</td><td><code>Authorization: Basic base64(user:pass)</code></td><td>semua route protected — user aktif di <code>ttpg_users.user</code> (bcrypt)</td></tr>
       <tr><td>API key user</td><td><code>X-ttpg-key: dev-key-123</code> atau <code>X-API-Key</code></td><td>semua route protected — cocok <code>user.secret_key</code> di <code>ttpg_users</code></td></tr>
@@ -589,6 +589,34 @@ const GROUPS = [
     {code:200, label:"Invalid Order ID", example:{responseCode:"400", responseMessage:"Invalid Order ID"}},
     {code:200, label:"Amount Mismatch", example:{responseCode:"400", responseMessage:"Amount Mismatch"}},
     {code:200, label:"Gateway belum dikonfigurasi", example:{responseCode:"400", responseMessage:"Gateway Not Configured"}}]},
+ {id:"bm-start", method:"POST", path:"/bus/entries/start", auth:"jwt", desc:"Bus masuk: catat entry, panggil kamera Hikvision (ANPR + body, IP/user/pass dari config bus_configs), lookup nopol di ttpg.tbl_bus (boleh tidak terdaftar → keterangan 'tidak terdaftar'), lalu hitung aturan 24 jam (mode rolling/calendar/setiap_masuk, WIB). Entry gratis (<24 jam) tetap dibuat + QR token. Foto optional multipart nopol_photo/bus_photo (JPG/PNG/WebP ≤5MB). DB: ttpg_bus_masuk.",
+  params:[{name:"device_id", in:"body", type:"string", req:false, desc:"bila nopol kosong, ai_nopol dibaca dari kamera ANPR"}],
+  body:{example:{nopol:"B 1234 ABC", petugas:"loket-1"}},
+  responses:[
+    {code:200, label:"Entry dicatat", example:{success:true, data:{entry_id:1, token_qr:"c2ea43...", nopol:"B 1234 ABC", ai_nopol:"", terdaftar:true, asal:"Jakarta", tujuan:"Bekasi", status_bayar:"belum_bayar", butuh_bayar:true, tarif:10000, receipt_url:"/bus/receipt/1"}}},
+    {code:503, label:"DB bus belum tersedia", example:{success:false, message:"Database bus masuk belum tersedia"}}]},
+ {id:"bm-pay", method:"POST", path:"/bus/entries/:id/pay/{cash|qris|query}", auth:"jwt", desc:"Pembayaran retribusi: cash → lunas langsung; qris → charge AINO (/payment/v1/request) menghasilkan qr_string + external_id, lunas via Finish Notify; query → inquiry AINO (/payment/v1/inquiry). Idempoten untuk tagihan pending.",
+  params:[{name:"id", in:"path", type:"int", req:true, desc:"id bus_entries"}],
+  responses:[
+    {code:200, label:"QRIS dibuat", example:{success:true, data:{entry_id:1, external_id:"BUS-1-1760000000", reference_no:"61120260208201224", qr_string:"000201010212...", expires_at:"2026-11-27T08:10:00Z"}}},
+    {code:502, label:"Gateway error", example:{success:false, errors:[{code:"GATEWAY_ERROR", detail:"aino HTTP 400 …"}]}}]},
+ {id:"bm-wh", method:"POST", path:"/bus/webhooks/{payment|aino}", auth:"none", desc:"Public. /payment = push sukses dari mainless (emoney AIONO / QRIS tap): {entry_id|token, method, amount, card_no, status:'paid'}; /aino = Finish Notify AINO format {responseCode,responseMessage} tanpa signature (validasi orderId+amount). Keduanya → payment lunas + struk bisa dicetak.",
+  body:{example:{event:"payment_success", entry_id:1, method:"emoney", amount:"10000", card_no:"EMONY-1", status:"paid"}},
+  responses:[{code:200, label:"Diterima", example:{responseCode:"200", responseMessage:"Successful"}}]},
+ {id:"bm-scan", method:"POST", path:"/bus/gate/scan", auth:"jwt", desc:"Verifikasi QR token unik internal (selalu valid) lalu server memerintahkan gate buka via gate_open_url + gate_token; hasil command dicatat di bus_gate_events. Juga tersedia POST /bus/entries/:id/scan dengan token di body.",
+  body:{example:{token:"<hex32 dari struk>"}},
+  responses:[
+    {code:200, label:"Token valid", example:{success:true, data:{entry_id:1, nopol:"B 1234 ABC", izin_masuk:true, gate_result:"HTTP 200: OK"}}},
+    {code:403, label:"Token salah", example:{success:false, message:"QR token tidak valid"}}]},
+ {id:"bm-exit", method:"POST", path:"/bus/entries/:id/exit", auth:"jwt", desc:"Catat jam keluar & ubah status='keluar'. Tidak ada pemotongan biaya — hanya perubahan status untuk laporan.",
+  params:[{name:"id", in:"path", type:"int", req:true, desc:"id entry"}],
+  responses:[{code:200, label:"OK", example:{success:true, data:{entry_id:1, status:"keluar", biaya_tambahan:0}}}]},
+ {id:"bm-receipt", method:"GET", path:"/bus/receipt/:id", auth:"none", desc:"Public — struk HTML 88mm: DISHUB PROVINSI DKI JAKARTA / TERMINAL TERPADU PULOGEBANG / Bukti Pembayaran Retribusi Bus + No.Entry, Nopol, rute asal→tujuan, jam masuk WIB, metode, tarif, dan QR token internal (qrcodejs; ?autoprint=1 → window.print()). Dicetak setelah bayar maupun saat entry gratis 24 jam.",
+  params:[{name:"autoprint", in:"query", type:"string", req:false, desc:"1 = auto print"}],
+  responses:[{code:200, label:"HTML struk", example:"<html>…88mm…</html>"}]},
+ {id:"bm-config", method:"POST", path:"/bus/config", auth:"jwt", desc:"Upsert config bus (key_configs + value_configs). Key: tarif, mode_24j (rolling|calendar|setiap_masuk), payment_gateway, aino_*, payment_gateway_callback_url, gate_open_url, gate_token, hikvision_* (anpr/body URL + user/pass). Semua tarif & waktu memakai WIB (UTC+7).",
+  body:{example:{key_configs:"mode_24j", value_configs:"rolling"}},
+  responses:[{code:200, label:"Tersimpan", example:{success:true, message:"Config bus tersimpan", data:{key_configs:"mode_24j", value_configs:"rolling"}}}]},
  {id:"rh-list", method:"GET", path:"/penginapan/room-histories", auth:"jwt", desc:"History per kamar (check-in / check-out / pindah / occupancy).",
   params:[
     {name:"room_id", in:"query", type:"int", req:false, desc:"—"},

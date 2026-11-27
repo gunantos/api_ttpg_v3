@@ -59,6 +59,21 @@ func main() {
 		log.Fatalf("migrate penginapanDB: %v", err)
 	}
 
+	busDB, err := database.ConnectMySQL(cfg.BusDSN)
+	if err != nil {
+		log.Printf("busDB tidak tersedia: %v (fitur bus masuk nonaktif)", err)
+	} else {
+		db.BusDB = busDB
+		if err := busDB.AutoMigrate(
+			&models.BusEntry{},
+			&models.BusPayment{},
+			&models.BusConfig{},
+			&models.BusGateEvent{},
+		); err != nil {
+			log.Fatalf("migrate busDB: %v", err)
+		}
+	}
+
 	mongoClient, err := database.ConnectMongo(cfg.MongoURI)
 	if err != nil {
 		log.Fatalf("mongoDB: %v", err)

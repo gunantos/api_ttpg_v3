@@ -38,6 +38,9 @@ func RegisterRoutes(r *gin.Engine, mainDB *gorm.DB, mongoClient *mongo.Client) {
 	r.POST("/penginapan/webhooks/midtrans", handler.WebhookMidtrans)
 	r.POST("/penginapan/webhooks/xendit", handler.WebhookXendit)
 	r.POST("/penginapan/webhooks/aino", handler.WebhookAino)
+	r.GET("/bus/receipt/:id", handler.BusReceipt)
+	r.POST("/bus/webhooks/payment", handler.BusWebhookPayment)
+	r.POST("/bus/webhooks/aino", handler.BusWebhookAino)
 
 	apiKeyAuth := r.Group("", auth.AuthMiddleware())
 	apiKeyAuth.GET("/activity/logs", handler.ListActivityLogs)
@@ -57,6 +60,24 @@ func RegisterRoutes(r *gin.Engine, mainDB *gorm.DB, mongoClient *mongo.Client) {
 	apiKeyAuth.POST("/boardingpass/:id/tiket", handler.UploadBoardingpassImage)
 	apiKeyAuth.GET("/boardingpass/:id/tiket", handler.GetBoardingpassImage)
 	apiKeyAuth.DELETE("/boardingpass/:id/tiket", handler.DeleteBoardingpassImage)
+
+	apiKeyAuth.POST("/bus/entries/start", handler.BusEntryStart)
+	apiKeyAuth.POST("/bus/entries/:id/scan", handler.BusEntryScan)
+	apiKeyAuth.POST("/bus/entries/:id/exit", handler.BusEntryExit)
+	apiKeyAuth.POST("/bus/entries/:id/pay/cash", handler.BusPayCash)
+	apiKeyAuth.POST("/bus/entries/:id/pay/qris", handler.BusPayQRIS)
+	apiKeyAuth.POST("/bus/entries/:id/pay/query", handler.BusPayQuery)
+	apiKeyAuth.GET("/bus/entries", handler.BusEntryList)
+	apiKeyAuth.GET("/bus/entries/:id", handler.BusEntryGet)
+	apiKeyAuth.GET("/bus/entries/:id/photos/:kind", handler.BusEntryPhoto)
+	apiKeyAuth.POST("/bus/gate/scan", handler.BusGateScan)
+	apiKeyAuth.GET("/bus/gate/:id/events", handler.BusGateEvents)
+	apiKeyAuth.GET("/bus/config", handler.BusConfigList)
+	apiKeyAuth.POST("/bus/config", handler.BusConfigSave)
+	apiKeyAuth.GET("/bus/payments", handler.BusPaymentsList)
+	apiKeyAuth.GET("/bus/status/:nopol", handler.BusStatusByNopol)
+	apiKeyAuth.POST("/bus/camera/capture", handler.BusCameraCapture)
+
 	r.POST("/auth", func(c *gin.Context) {
 		var req struct {
 			Username string `json:"username" binding:"required"`

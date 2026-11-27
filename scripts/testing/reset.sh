@@ -1,6 +1,11 @@
 #!/bin/bash
 set -e
 docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg -e "TRUNCATE terminal_boardingpass; TRUNCATE tbl_tujuan; TRUNCATE tbl_po;" 2>/dev/null
+docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 -e "CREATE DATABASE IF NOT EXISTS ttpg_bus_masuk; GRANT ALL PRIVILEGES ON ttpg_bus_masuk.* TO 'api2'@'%'" 2>/dev/null
+docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg_bus_masuk < $(dirname "$0")/../../migrations/mysql/026_create_ttpg_bus_masuk.sql 2>/dev/null
+docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg_bus_masuk -e "DELETE FROM bus_entries; DELETE FROM bus_payments; DELETE FROM bus_configs; DELETE FROM bus_gate_events; ALTER TABLE bus_entries MODIFY terdaftar TINYINT(1) NOT NULL DEFAULT 0;" 2>/dev/null
+docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg_bus_masuk -e "INSERT INTO bus_configs (key_configs,value_configs,created_at,updated_at) VALUES ('tarif','10000',NOW(),NOW()),('mode_24j','rolling',NOW(),NOW()) ON DUPLICATE KEY UPDATE value_configs=VALUES(value_configs)" 2>/dev/null
+docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg -e "DROP TABLE IF EXISTS bus_payments; DROP TABLE IF EXISTS emonyd; DROP TABLE IF EXISTS tbl_bus; DROP TABLE IF EXISTS terminal_trayek_main;" 2>/dev/null
 docker exec -i ttpg-mysql mysql -uroot -proot -h127.0.0.1 --force ttpg < $(dirname "$0")/ttpg_schema.sql 2>/dev/null || true
 docker exec -i ttpg-mysql mysql -uroot -proot -h127.0.0.1 --force ttpg < $(dirname "$0")/../../migrations/mysql/006_create_ttpg_vending.sql 2>/dev/null
 docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg -e "TRUNCATE vending_machines; TRUNCATE vending_media; DELETE FROM vending_configs WHERE machine_id<>'__global__';" 2>/dev/null
