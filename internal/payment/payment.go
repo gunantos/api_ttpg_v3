@@ -16,6 +16,7 @@ var (
 type Settings struct {
 	BaseURL       string
 	ServerKey     string
+	MerchantCode  string
 	CallbackToken string
 	Env           string
 	CallbackURL   string
@@ -32,12 +33,33 @@ type ChargeRequest struct {
 }
 
 type ChargeResult struct {
-	Provider   string
-	ExternalID string
-	QRString   string
-	InvoiceURL string
-	SnapToken  string
-	ExpiresAt  *time.Time
+	Provider    string
+	ExternalID  string
+	ReferenceNo string
+	PaymentType string
+	QRString    string
+	VANumber    string
+	InvoiceURL  string
+	SnapToken   string
+	ExpiresAt   *time.Time
+}
+
+type QueryRequest struct {
+	ExternalID  string
+	ReferenceNo string
+}
+
+type QueryResult struct {
+	Status      string // paid | pending | failed | expired
+	RawStatus   string
+	Amount      int
+	PaidAt      *time.Time
+	ReferenceNo string
+}
+
+// QueryGateway diimplementasikan provider yang mendukung inquiry status.
+type QueryGateway interface {
+	Query(req QueryRequest) (*QueryResult, error)
 }
 
 type WebhookResult struct {

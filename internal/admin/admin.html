@@ -332,8 +332,10 @@ input:focus,select:focus{border-color:var(--acc)}
 const $=id=>document.getElementById(id);
 let token=''; let limit=20,offset=0, total=0;
 let blimit=10,boffset=0,btotal=0;
-function loadToken(){ try{return localStorage.getItem('ttpg_login_token')||'';}catch(e){return '';} }
+function cookieVal(n){ try{const m=document.cookie.match(new RegExp('(?:^|;\\s*)'+n+'=([^;]*)')); return m?decodeURIComponent(m[1]):'';}catch(e){return '';} }
+function loadToken(){ try{ const c=cookieVal('ttpg_token'); if(c) return c; return localStorage.getItem('ttpg_login_token')||'';}catch(e){return '';} }
 function saveToken(t){ try{localStorage.setItem('ttpg_login_token',t);}catch(e){} }
+function doLogout(){ token=''; saveToken(''); try{localStorage.removeItem('ttpg_login_token')}catch(e){} document.cookie='ttpg_token=; Path=/; Max-Age=0'; location.href='/admin/login'; }
 function setBanner(msg,err){ const b=$('banner'); if(!b) return; b.textContent=msg; b.className='banner show '+(err?'err':'ok'); if(!err) setTimeout(()=>b.classList.remove('show'),4000); }
 function showTokenBox(){ $('loginScreen').classList.remove('hidden'); $('loginScreen').classList.add('flex'); $('app').style.display='none'; document.body.classList.remove('appshow'); }
 function showApp(){ $('loginScreen').classList.add('hidden'); $('loginScreen').classList.remove('flex'); $('app').style.display='block'; document.body.classList.add('appshow'); if($('sidebar')) $('sidebar').style.display=''; showView('dashboard'); connectWS(); refreshAll(); }
@@ -593,7 +595,8 @@ $('btnLogin').onclick=async ()=>{
   }catch(e){ setErr('Login gagal: '+e.message); }
 };
 
-const _btnLogout=$('btnLogout'); if(_btnLogout) _btnLogout.onclick=()=>{ token=''; saveToken(''); try{localStorage.removeItem('ttpg_login_token')}catch(e){} showTokenBox(); };
+const _btnLogout=$('btnLogout'); if(_btnLogout) _btnLogout.onclick=doLogout;
+const _btnLogoutSide=$('btnLogoutSide'); if(_btnLogoutSide) _btnLogoutSide.onclick=doLogout;
 const _btnReload=$('btnReload'); if(_btnReload) _btnReload.onclick=()=>refreshAll();
 $('btnF').onclick=()=>{ offset=0; fetchLogs(); };
 $('btnB').onclick=()=>{ boffset=0; fetchBoarding(); };
@@ -623,15 +626,19 @@ $('next').onclick=()=>{ offset+=limit; fetchLogs(); };
 $('bprev').onclick=()=>{ boffset=Math.max(0,boffset-blimit); fetchBoarding(); };
 $('bnext').onclick=()=>{ boffset+=blimit; fetchBoarding(); };
 
-// wajib login username/password — token lama di localStorage diabaikan
-try{ localStorage.removeItem('ttpg_login_token'); }catch(e){}
+// sesi diambil dari cookie / localStorage; tanpa sesi valid langsung ke halaman login
+(function boot(){
+  const saved = loadToken();
+  if(!saved){ location.href='/admin/login'; return; }
+  finishLogin(saved).then(ok=>{ if(!ok){ location.href='/admin/login'; } });
+})();
 // navigation
 document.querySelectorAll('[data-view]').forEach(l=>{ l.addEventListener('click',e=>{e.preventDefault(); showView(l.dataset.view);}); });
 const _sbBtn=$('btnSidebarToggle'); if(_sbBtn) _sbBtn.addEventListener('click',()=>{ const sb=$('sidebar'); sb.classList.toggle('collapsed'); _sbBtn.textContent=sb.classList.contains('collapsed')?'▶':'◀'; });
 const _mob=$('btnMobileSidebar'); if(_mob) _mob.addEventListener('click',()=>{ const sb=$('sidebar'); sb.classList.toggle('open'); });
 const _bcm=$('btnCloseBoardingModal'); if(_bcm) _bcm.addEventListener('click',closeBoardingModal);
 const _bmodal=$('boardingModal'); if(_bmodal) _bmodal.addEventListener('click',e=>{ if(e.target && e.target.id==='boardingModal') closeBoardingModal(); });
-showTokenBox();
+if(!loadToken()){ showTokenBox(); } else { $('loginScreen').classList.add('hidden'); $('loginScreen').classList.remove('flex'); }
 
 // Layer control button group
 enhanceLayerControls = function(){

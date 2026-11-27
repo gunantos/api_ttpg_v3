@@ -48,7 +48,8 @@ Kode HTTP yang akan Anda temui: `400` data tidak valid · `401` token salah/keda
 | GET | `/penginapan/payments` | List pembayaran (`?guest_id=`, `?status=`) |
 | GET/PUT/DELETE | `/penginapan/payments/:id` | Detail / update / void |
 | POST | `/penginapan/payments` | Bayar manual (di luar check-in) |
-| POST | `/penginapan/payments/:id/pay` | Charge QRIS via gateway (bila dikonfigurasi) |
+| POST | `/penginapan/payments/:id/pay` | Charge QRIS/VA via gateway (Midtrans/Xendit/AINO) |
+| POST | `/penginapan/payments/:id/query` | Inquiry status ke gateway (AINO) & sinkronkan payment |
 | GET | `/penginapan/qris` | QRIS statis dari config |
 | GET | `/penginapan/payment-gateway` | Info gateway aktif (frontend cek dulu) |
 | GET | `/penginapan/payments/:id/receipt` | **Struk HTML — tanpa auth**, untuk `window.open` |
@@ -194,14 +195,21 @@ GET /penginapan/qris   → {"data":{"qr_string":"000201..."}}
 ```
 Belum dikonfigurasi → `404` `NOT_CONFIGURED`.
 
-**Payment gateway otomatis (Midtrans/Xendit)** — cek dulu:
+**Payment gateway otomatis (Midtrans/Xendit/AINO)** — cek dulu:
 
 ```http
-GET /penginapan/payment-gateway            → {"data":{"provider":"midtrans","configured":true}}
+GET /penginapan/payment-gateway            → {"data":{"provider":"aino","configured":true}}
 POST /penginapan/payments/3/pay            → {"data":{"external_id":"...","qr_string":"...","expires_at":"..."}}
+POST /penginapan/payments/3/pay            {"type":"va","bank":"bca"}
+                                           → {"data":{"external_id":"...","va_number":"8808...","va_bank":"bca","payment_type":"va_bca","expires_at":"..."}}
+POST /penginapan/payments/3/query          → {"data":{"status":"paid","gateway_status":"paid","amount":180000}}
 ```
 
-Alur frontend: check-in dengan `payment.status=pending` → tampilkan QR (`qr_string` dari `/qris` statis **atau** hasil `POST /payments/:id/pay`) → tunggu admin lunasi (`PUT .../status lunas`) atau webhook gateway (otomatis) → tampilkan struk. `configured:false` → sembunyikan opsi bayar QRIS. Charge ulang payment yang sudah lunas → 409 `PAYMENT_PAID`.
+AINO mendukung **QRIS MPM** (`{"type":"qris"}`, default) dan **VA** (`{"type":"va","bank":"bca|bni|bri|mandiri"}`). Provider selain AINO saat ini hanya QRIS.
+
+Alur frontend: check-in dengan `payment.status=pending` → tampilkan QR (`qr_string` dari `/qris` statis **atau** hasil `POST /payments/:id/pay`) atau nomor VA (`va_number`) → tunggu admin lunasi (`PUT .../status lunas`), webhook gateway (otomatis), atau tombol **Cek Status** via `POST /payments/:id/query` (AINO) → tampilkan struk. `configured:false` → sembunyikan opsi bayar gateway. Charge ulang payment yang sudah lunas → 409 `PAYMENT_PAID`.
+
+Webhook public (dipanggil gateway, **tanpa auth**): `POST /penginapan/webhooks/midtrans`, `POST /penginapan/webhooks/xendit`, `POST /penginapan/webhooks/aino`. Endpoint ini tidak perlu dipanggil frontend.
 
 ## 8. Foto KTP (opsional)
 

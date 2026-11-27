@@ -183,7 +183,7 @@
     <h3>Ringkasan Auth</h3>
     <table>
       <tr><th>Cara</th><th>Header</th><th>Dipakai untuk</th></tr>
-      <tr><td>Tanpa auth</td><td>—</td><td><code>POST /auth</code>, <code>/boarding/print/:code</code>, <code>/penginapan/payments/:id/receipt</code>, <code>/penginapan/webhooks/{midtrans,xendit}</code>, <code>/ws</code>, <code>/docs</code>, <code>/activity</code></td></tr>
+      <tr><td>Tanpa auth</td><td>—</td><td><code>POST /auth</code>, <code>/boarding/print/:code</code>, <code>/penginapan/payments/:id/receipt</code>, <code>/penginapan/webhooks/{midtrans,xendit,aino}</code>, <code>/ws</code>, <code>/docs</code>, <code>/activity</code></td></tr>
       <tr><td>JWT</td><td><code>Authorization: Bearer &lt;token&gt;</code></td><td>semua route protected — token dari <code>POST /auth</code>, berlaku 1 minggu</td></tr>
       <tr><td>Basic</td><td><code>Authorization: Basic base64(user:pass)</code></td><td>semua route protected — user aktif di <code>ttpg_users.user</code> (bcrypt)</td></tr>
       <tr><td>API key user</td><td><code>X-ttpg-key: dev-key-123</code> atau <code>X-API-Key</code></td><td>semua route protected — cocok <code>user.secret_key</code> di <code>ttpg_users</code></td></tr>
@@ -550,17 +550,25 @@ const GROUPS = [
   responses:[
     {code:200, label:"OK", example:{success:true, message:"Konfigurasi QRIS ditemukan", data:{payload:"00020101021126610014COM.GO-JEK.WWW0…", merchant:"Nama Merchant"}}},
     {code:404, label:"Belum dikonfigurasi", example:{success:false, message:"QRIS belum dikonfigurasi", errors:[{code:"NOT_CONFIGURED", detail:"isi key_configs 'qris_payload' …"}]}}]},
- {id:"p-gateway", method:"GET", path:"/penginapan/payment-gateway", auth:"jwt", desc:"Info payment gateway aktif (Midtrans/Xendit, alur QRIS). Provider dipilih via config payment_gateway; configured=true bila kredensial lengkap. Frontend cek endpoint ini sebelum menawarkan bayar via gateway.",
+ {id:"p-gateway", method:"GET", path:"/penginapan/payment-gateway", auth:"jwt", desc:"Info payment gateway aktif (Midtrans/Xendit/AINO). Provider dipilih via config payment_gateway; configured=true bila kredensial lengkap. Frontend cek endpoint ini sebelum menawarkan bayar via gateway.",
   responses:[
-    {code:200, label:"OK", example:{success:true, message:"Konfigurasi payment gateway", data:{provider:"midtrans", configured:true, env:"sandbox", webhook_path:"/penginapan/webhooks/midtrans"}}},
-    {code:200, label:"Belum diset", example:{success:true, message:"Konfigurasi payment gateway", data:{provider:"", configured:false, detail:"isi key_configs 'payment_gateway' (midtrans|xendit) + kredensialnya via POST /penginapan/configs"}}}]},
- {id:"p-pay", method:"POST", path:"/penginapan/payments/:id/pay", auth:"jwt", desc:"Buat QRIS payment gateway untuk payment pending. Response berisi qr_string (string EMV QR) — frontend render sebagai gambar QR lalu tamu scan; bukan halaman invoice. Idempoten: QRIS pending belum expired dikembalikan ulang tanpa charge baru. Kolom gateway/external_id/qr_string tersimpan di payments.",
+    {code:200, label:"OK", example:{success:true, message:"Konfigurasi payment gateway", data:{provider:"aino", configured:true, env:"development", webhook_path:"/penginapan/webhooks/aino"}}},
+    {code:200, label:"Belum diset", example:{success:true, message:"Konfigurasi payment gateway", data:{provider:"", configured:false, detail:"isi key_configs 'payment_gateway' (midtrans|xendit|aino) + kredensialnya via POST /penginapan/configs"}}}]},
+ {id:"p-pay", method:"POST", path:"/penginapan/payments/:id/pay", auth:"jwt", desc:"Buat tagihan payment gateway untuk payment pending. Midtrans/Xendit: QRIS → response qr_string. AINO: QRIS (default) atau VA → qr_string atau va_number+va_bank. Frontend render QR / tampilkan nomor VA; bukan halaman invoice. Idempoten: tagihan pending belum expired dikembalikan ulang tanpa charge baru. Kolom gateway/external_id/gateway_reference_no/payment_type/qr_string/va_number/va_bank tersimpan di payments.",
   params:[{name:"id", in:"path", type:"int", req:true, desc:"id payment (status pending)"}],
+  body:{example:{type:"va", bank:"bca"}},
   responses:[
-    {code:200, label:"QRIS dibuat", example:{success:true, message:"QRIS pembayaran dibuat", data:{payment_id:5, provider:"midtrans", external_id:"TPG-PAY-5-1760500000", qr_string:"00020101021126610014COM.GO-JEK.WWW0…", gateway_status:"pending", expires_at:"2026-10-15T12:30:00Z"}}},
+    {code:200, label:"QRIS dibuat", example:{success:true, message:"Tagihan gateway dibuat", data:{payment_id:5, provider:"aino", external_id:"TPG-PAY-5-1760500000", payment_type:"qr", reference_no:"61120260208201224", qr_string:"00020101021126610014COM.GO-JEK.WWW0…", gateway_status:"pending", expires_at:"2026-10-15T12:30:00Z"}}},
+    {code:200, label:"VA dibuat", example:{success:true, message:"Tagihan gateway dibuat", data:{payment_id:5, provider:"aino", external_id:"TPG-PAY-5-1760500000", payment_type:"va_bca", reference_no:"61120260208201224", va_number:"8808123456789012", va_bank:"bca", gateway_status:"pending", expires_at:"2026-10-15T12:30:00Z"}}},
     {code:404, label:"Gateway belum dikonfigurasi", example:{success:false, message:"Payment gateway belum dikonfigurasi", errors:[{code:"NOT_CONFIGURED", detail:"set key_configs 'payment_gateway' + kredensial via POST /penginapan/configs"}]}},
     {code:409, label:"Sudah lunas/batal", example:{success:false, message:"Pembayaran sudah lunas", errors:[{code:"PAYMENT_PAID", detail:"tidak perlu tagihan gateway"}]}},
-    {code:502, label:"Gateway error", example:{success:false, message:"Payment gateway gagal membuat tagihan", errors:[{code:"GATEWAY_ERROR", detail:"midtrans HTTP 401: …"}]}}]},
+    {code:502, label:"Gateway error", example:{success:false, message:"Payment gateway gagal membuat tagihan", errors:[{code:"GATEWAY_ERROR", detail:"aino HTTP 401 4044708: Invalid Merchant"}]}}]},
+ {id:"p-query", method:"POST", path:"/penginapan/payments/:id/query", auth:"jwt", desc:"Inquiry status pembayaran ke gateway (AINO /payment/v1/inquiry) memakai order_id + reference_no tersimpan. Mapping: paid → payment lunas + paid_at; pending → gateway_status saja; failed → gateway_status saja. Provider tanpa dukungan inquiry → 400 QUERY_UNSUPPORTED; payment belum punya tagihan gateway → 409 NO_GATEWAY_ORDER.",
+  params:[{name:"id", in:"path", type:"int", req:true, desc:"id payment"}],
+  responses:[
+    {code:200, label:"OK", example:{success:true, message:"Status pembayaran diperbarui", data:{payment_id:5, provider:"aino", status:"paid", gateway_status:"paid", amount:180000, paid_at:"2026-10-15T12:05:00Z"}}},
+    {code:409, label:"Belum ada tagihan", example:{success:false, message:"Pembayaran belum memiliki tagihan gateway", errors:[{code:"NO_GATEWAY_ORDER", detail:"buat tagihan via POST /penginapan/payments/:id/pay"}]}},
+    {code:502, label:"Gateway error", example:{success:false, message:"Gagal inquiry status ke gateway", errors:[{code:"GATEWAY_ERROR", detail:"aino HTTP 400 4005502: Invalid Mandatory Field"}]}}]},
  {id:"p-wh-midtrans", method:"POST", path:"/penginapan/webhooks/midtrans", auth:"none", desc:"Public — notifikasi pembayaran Midtrans QRIS (POST /qris). Verifikasi signature_key = SHA512(order_id + gross_amount + status_code + server_key). settlement/capture → lunas (+paid_at); cancel/deny/expire → gateway_status saja. Gross amount wajib = amount payment (selisih → 403). Idempoten bila sudah lunas.",
   body:{example:{transaction_status:"settlement", order_id:"TPG-PAY-5-1760500000", gross_amount:50000, status_code:"200", signature_key:"…"}},
   responses:[
@@ -574,6 +582,13 @@ const GROUPS = [
     {code:200, label:"OK", example:{success:true, message:"Webhook diproses", data:{status:"ok", payment_id:6, payment_status:"lunas"}}},
     {code:401, label:"Token salah", example:{success:false, message:"Signature/token webhook tidak valid", errors:[{code:"INVALID_SIGNATURE", detail:"…"}]}},
     {code:404, label:"external_id tak dikenal", example:{success:false, message:"Pembayaran dengan external_id tersebut tidak ditemukan"}}]},
+ {id:"p-wh-aino", method:"POST", path:"/penginapan/webhooks/aino", auth:"none", desc:"Public — Finish Notify AINO (QRIS/VA). Body {referenceNo, acquireReferenceNo, orderId, orderDate, paymentType, amount, statusCode, statusLabel}. statusCode: 1 pending, 2 expired, 3 paid, 4 failed, 5 canceled. 3/paid → lunas + paid_at; lainnya → gateway_status saja. Tanpa signature (sesuai spec) → validasi orderId (external_id unik) + amount. Respons memakai format AINO {responseCode,responseMessage}, bukan format standar.",
+  body:{example:{referenceNo:"61120260208201224", acquireReferenceNo:"ACQ-1", orderId:"TPG-PAY-6-1760500100", orderDate:"2026-10-15 12:05:00", paymentType:"QRIS", amount:"60000", statusCode:"3", statusLabel:"paid"}},
+  responses:[
+    {code:200, label:"Successful", example:{responseCode:"200", responseMessage:"Successful"}},
+    {code:200, label:"Invalid Order ID", example:{responseCode:"400", responseMessage:"Invalid Order ID"}},
+    {code:200, label:"Amount Mismatch", example:{responseCode:"400", responseMessage:"Amount Mismatch"}},
+    {code:200, label:"Gateway belum dikonfigurasi", example:{responseCode:"400", responseMessage:"Gateway Not Configured"}}]},
  {id:"rh-list", method:"GET", path:"/penginapan/room-histories", auth:"jwt", desc:"History per kamar (check-in / check-out / pindah / occupancy).",
   params:[
     {name:"room_id", in:"query", type:"int", req:false, desc:"—"},

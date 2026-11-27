@@ -20,8 +20,11 @@ Sumber kebenaran route: `internal/routes/routes.go`. **Update file ini setiap ad
 | GET | `/ws` | JWT via query `?token=` (public route, auth di handler) |
 | GET | `/docs` | Tanpa auth (public) — halaman dokumentasi interaktif (HTML, contoh kode cURL/PHP/Python/Node/Go) |
 | GET | `/activity` | Tanpa auth (public) — halaman riwayat log request user (HTML; data diambil via `?token=`) |
-| GET | `/login` | Tanpa auth (public) — halaman login username/password (HTML; submit → `POST /auth`, token di `localStorage`) |
-| GET | `/admin`, `/admin/{application,device,boarding,boardingpass,penginapan,gate,activity,vending,vending/media,vending/playlists,digital-signage}` | Tanpa auth di server — console HTML dengan guard JWT di klien (redirect `/login` bila token tidak ada). Sidebar: Utama / Application (Device, Vending dengan tab Config/Screensaver, Digital Signage dengan tab Config/Screensaver/Media) / Sistem |
+| GET | `/admin/login` | Tanpa auth (public) — halaman login profesional username/password (HTML). Bila cookie `ttpg_token` masih valid → redirect `/admin` |
+| POST | `/admin/login` | Tanpa auth (public) — proses login (`username`, `password` form). Sukses → set cookie `ttpg_token` (JWT) + redirect `/admin`; gagal → redirect `/admin/login?error=1` |
+| GET/POST | `/admin/logout` | Tanpa auth — hapus cookie `ttpg_token`, redirect `/admin/login` |
+| GET | `/admin`, `/admin/*` | Tanpa `AuthMiddleware` — tanpa cookie `ttpg_token` valid → **redirect 302 `/admin/login`**; dengan sesi → console HTML. Sidebar: Utama / Application (Device, Vending tab Config/Screensaver, Digital Signage tab Config/Screensaver/Media) / Sistem |
+| ~~GET~~ | ~~`/login`~~ | **Dihapus (404)** — login admin kini di `/admin/login` |
 | GET | `/activity/logs` | Seragam† — API log (JSON, paginasi + filter) |
 | GET | `/devices` | Seragam† — monitoring gabungan vending + digital signage (`type`, `q`, `status`, paginasi) |
 | GET | `/vending/config?machine_id=` | Seragam† — bundle config mesin (auto-register) |
@@ -64,7 +67,8 @@ Sumber kebenaran route: `internal/routes/routes.go`. **Update file ini setiap ad
 | GET | `/penginapan/guests/:id/histories` | JWT (AuthMiddleware) |
 | POST/GET/DELETE | `/penginapan/guests/:id/ktp` | JWT (AuthMiddleware) — foto KTP (multipart file ≤5MB; GET = bytes gambar; hapus) |
 | GET/POST/PUT/DELETE | `/penginapan/payments[/:id]` | JWT (AuthMiddleware) |
-| POST | `/penginapan/payments/:id/pay` | JWT — buat tagihan payment gateway (Midtrans/Xendit) |
+| POST | `/penginapan/payments/:id/pay` | JWT — buat tagihan payment gateway (Midtrans/Xendit QRIS, AINO QRIS/VA) |
+| POST | `/penginapan/payments/:id/query` | JWT — inquiry status ke gateway (AINO) dan sinkronkan status payment |
 | GET | `/penginapan/payment-gateway` | JWT — info gateway aktif (provider, configured) |
 | GET | `/penginapan/qris` | JWT (AuthMiddleware) |
 | GET | `/penginapan/room-histories` | JWT (AuthMiddleware) |
@@ -73,7 +77,7 @@ Sumber kebenaran route: `internal/routes/routes.go`. **Update file ini setiap ad
 | PUT | `/signage/devices/:id` | Seragam† — update device digital signage |
 | DELETE | `/signage/devices/:id` | Seragam† — hapus device digital signage |
 
-Total 46 endpoint penginapan: 43 di group `/penginapan` + 3 public (`GET /penginapan/payments/:id/receipt`, `POST /penginapan/webhooks/midtrans`, `POST /penginapan/webhooks/xendit`) — detail dan body request di bagian [Penginapan](#penginapan).
+Total 52 endpoint penginapan: 48 di group `/penginapan` + 4 public (`GET /penginapan/payments/:id/receipt`, `POST /penginapan/webhooks/midtrans`, `POST /penginapan/webhooks/xendit`, `POST /penginapan/webhooks/aino`) — detail dan body request di bagian [Penginapan](#penginapan).
 
 ---
 
@@ -111,7 +115,7 @@ Rute **tanpa** baris `api_url` menerima skema apa pun (aturan hanya berlaku bila
 
 Setiap request (termasuk yang gagal) dicatat **async** ke `ttpg_users.logs`: `uri`, `method`, `params` (JSON `{"query","body"}` — query & body sudah **di-redaksi**: field rahasia seperti `password`/`secret`/`token`/`api_key` jadi `[REDACTED]`; prefix body maks 16KB untuk log — body utuh tetap diteruskan ke handler; multipart tidak dibaca), `api_key`, `ip_address`, `time`, `rtime`, `authorized` (`y`/`n`), `response_code`, `id_user`, `po_id`, `access_by` (skema), `date`. Log **dihapus otomatis** lebih tua dari `LOG_RETENTION_DAYS` (default 30 hari; `0` = nonaktif) — pembersihan jalan tiap jam dan saat server start. Lihat bagian [Aktivitas & Log](#aktivitas--log-tampilan-user).
 
-Endpoint **public** (tanpa auth): `POST /auth`, `/boarding/print/:code` (+alias), `/penginapan/payments/:id/receipt`, `/penginapan/webhooks/midtrans`, `/penginapan/webhooks/xendit`, `/ws` (JWT via query `?token=`), `/docs`, `/activity`.
+Endpoint **public** (tanpa auth): `POST /auth`, `/boarding/print/:code` (+alias), `/penginapan/payments/:id/receipt`, `/penginapan/webhooks/midtrans`, `/penginapan/webhooks/xendit`, `/penginapan/webhooks/aino`, `/ws` (JWT via query `?token=`), `/docs`, `/activity`.
 
 ---
 
@@ -528,7 +532,7 @@ Error: `400` validasi, `403` po_id tidak diizinkan, `500` DB.
 
 ## Penginapan
 
-Auth seragam (`auth.AuthMiddleware`: JWT / Basic / API key) untuk route `/penginapan/*` — **kecuali** `GET /penginapan/payments/:id/receipt` dan webhook gateway `POST /penginapan/webhooks/{midtrans,xendit}` (public, dipanggil gateway tanpa header auth; struk dibuka via `window.open`). Format response: **standar A** (`success/message/data`). Database khusus `ttpg_penginapan` (env `PENGINAPAN_DSN`), GORM dengan AutoMigrate; skema canonical: `migrations/mysql/002_create_ttpg_penginapan.sql` (baru) atau upgrade: `003_upgrade_penginapan_v2.sql` + `005_upgrade_payments_gateway.sql` (tanpa DROP data).
+Auth seragam (`auth.AuthMiddleware`: JWT / Basic / API key) untuk route `/penginapan/*` — **kecuali** `GET /penginapan/payments/:id/receipt` dan webhook gateway `POST /penginapan/webhooks/{midtrans,xendit,aino}` (public, dipanggil gateway tanpa header auth; struk dibuka via `window.open`). Format response: **standar A** (`success/message/data`), kecuali webhook AINO memakai format `{responseCode,responseMessage}` sesuai spec. Database khusus `ttpg_penginapan` (env `PENGINAPAN_DSN`), GORM dengan AutoMigrate; skema canonical: `migrations/mysql/002_create_ttpg_penginapan.sql` (baru) atau upgrade: `003_upgrade_penginapan_v2.sql` + `005_upgrade_payments_gateway.sql` + `024_upgrade_payments_aino.sql` (tanpa DROP data).
 
 Aturan bisnis:
 
@@ -590,12 +594,12 @@ DELETE /penginapan/payments/3                         # void → status "batal" 
 - `amount` < total alokasi → `409 Conflict`.
 - `DELETE` → `status: "batal"`.
 
-**Payment Gateway (Midtrans & Xendit):**
+**Payment Gateway (Midtrans, Xendit & AINO):**
 
 Cek dulu:
 
 ```http
-GET /penginapan/payment-gateway   → {"data":{"provider":"midtrans","configured":true}}
+GET /penginapan/payment-gateway   → {"data":{"provider":"aino","configured":true}}
 ```
 
 Jika belum → `404 NOT_CONFIGURED`, detail cara konfigurasi.
@@ -688,6 +692,66 @@ Verifikasi: cek header + status `PAID`/`SETTLED` → `gateway_status: "paid"`, `
 
 - `gross_amount` ≠ `amount` → `403`.
 - Signature/timestamp tidak valid → `401`.
+
+##### AINO (QRIS MPM + VA)
+
+Provider `aino` memakai **Basic Auth** `Base64(merchant_code:secret_key)` dan endpoint:
+`POST /payment/v1/request` (Generate QRIS/VA) serta `POST /payment/v1/inquiry` (Query Payment).
+
+**Generate QRIS/VA:**
+
+```http
+POST /penginapan/payments/:id/pay   (JWT auth)
+```
+
+Body (opsional; default QRIS):
+
+```json
+{"type": "qris"}
+```
+```json
+{"type": "va", "bank": "bca"}
+```
+`bank`: `bca` | `bni` | `bri` | `mandiri` (atau kirim `payment_type: "va_bca"`). E-wallet: `payment_type: "ewallet_ovo"` dsb.
+
+Response QRIS:
+
+```json
+{"success":true,"data":{"payment_id":3,"provider":"aino","external_id":"TPG-PAY-3-1730000000","payment_type":"qr","reference_no":"61120260208201224","qr_string":"000201010212...","gateway_status":"pending","expires_at":"2026-02-08T20:22:24+07:00"}}
+```
+
+Response VA: `payment_type":"va_bca"`, `va_number":"8808..."`, `va_bank":"bca"` (tanpa `qr_string`).
+
+- `callback` dikirim dari config `payment_gateway_callback_url` (wajib).
+- Sukses bila `responseCode = 2004700`; selain itu `502 GATEWAY_ERROR`.
+- Idempoten: tagihan `pending` yang belum kedaluwarsa dikembalikan tanpa charge ulang.
+
+**Query Payment:**
+
+```http
+POST /penginapan/payments/:id/query   (JWT auth)
+```
+
+Mengirim `{order_id, reference_no}` ke AINO `/payment/v1/inquiry`, memperbarui `gateway_status` dan (bila `paid`) `status=lunas` + `paid_at`. Mapping: `paid`/`00`/`02` → **lunas**, `pending`/`01` → pending, `fail`/`05`/`07` → failed.
+Response: `{payment_id, provider, status, gateway_status, amount, paid_at}`.
+Belum ada tagihan gateway → `409 NO_GATEWAY_ORDER`; provider tanpa inquiry → `400 QUERY_UNSUPPORTED`.
+
+**Finish Notify (webhook):**
+
+```http
+POST /penginapan/webhooks/aino   (public, tanpa auth)
+```
+
+Body:
+
+```json
+{"referenceNo":"61120260208201224","acquireReferenceNo":"...","orderId":"TPG-PAY-3-1730000000","orderDate":"2026-02-08 20:22:24","paymentType":"QRIS","amount":"180000","statusCode":"3","statusLabel":"paid"}
+```
+
+`statusCode`: `1` pending · `2` expired · `3` paid · `4` failed · `5` canceled. `statusLabel`: `pending|expired|paid|fail|canceled`.
+Hasil: `3`/`paid` → payment **lunas** + `paid_at`; `1` → `gateway_status`; `2/4/5` → `gateway_status` saja. `orderId` tak dikenal → `responseCode "400" "Invalid Order ID"`; `amount` beda → `"400" "Amount Mismatch"`; sukses → `{"responseCode":"200","responseMessage":"Successful"}` (format respons mengikuti AINO, bukan format standar). Webhook ganda saat sudah lunas → `200` idempoten.
+
+> Finish Notify AINO tidak menyertakan signature pada spec; pengamanan mengandalkan kecocokan `orderId` (external_id unik) + `amount`.
 
 ##### QRIS Statis (dari config)
 
@@ -847,35 +911,41 @@ Error: `400` validasi/alokasi, `404` room tidak ada, `409` kapasitas penuh / mai
   "data": { "payload": "00020101021126610014COM.GO-JEK.WWW0…", "merchant": "Nama Merchant" } }
 ```
 
-### Payment gateway (Midtrans & Xendit)
+### Payment gateway (Midtrans, Xendit & AINO)
 
-Pembayaran online **QRIS** via **Midtrans** atau **Xendit** — provider dipilih lewat config DB (`ttpg_penginapan.configs`), arsitektur pluggable (`internal/payment/`). Alurnya murni QR langsung (bukan halaman invoice Snap): charge mengembalikan `qr_string` → frontend render QR → tamu scan → webhook menandai lunas. Fokus saat ini **QRIS + cash**; VA dapat ditambahkan nanti (kode VA saja, tanpa halaman hosted) tanpa mengubah handler. Provider baru cukup tambah file gateway + `Register` tanpa mengubah handler.
+Pembayaran online **QRIS** (midtrans/xendit/aino) atau **VA** (aino) — provider dipilih lewat config DB (`ttpg_penginapan.configs`), arsitektur pluggable (`internal/payment/`). Alurnya murni QR/VA langsung (bukan halaman invoice hosted): charge mengembalikan `qr_string` atau `va_number` → frontend render QR / tampilkan nomor VA → tamu bayar → webhook/inquiry menandai lunas. Provider baru cukup tambah file gateway + `Register` tanpa mengubah handler.
 
 **Konfigurasi** (via `POST /penginapan/configs`, key → value):
 
 | Key | Keterangan |
 |---|---|
-| `payment_gateway` | `midtrans` atau `xendit` — provider aktif (kosong = gateway nonaktif) |
+| `payment_gateway` | `midtrans` \| `xendit` \| `aino` — provider aktif (kosong = gateway nonaktif) |
 | `midtrans_server_key` | Server key Midtrans (wajib; charge QRIS + verifikasi webhook) |
 | `midtrans_env` | `sandbox` (default) atau `production` |
 | `midtrans_api_url` | Override base URL (opsional; untuk mock/test) |
 | `xendit_secret_key` | Secret key Xendit (wajib; buat dynamic QR + verifikasi) |
 | `xendit_callback_token` | Token `X-Callback-Token` webhook Xendit (wajib utk verifikasi) |
 | `xendit_api_url` | Override base URL (opsional; untuk mock/test) |
-| `payment_gateway_callback_url` | URL finish/callback frontend (opsional) |
+| `aino_merchant_code` | Merchant code AINO (wajib; Basic auth `merchant_code:secret_key`) |
+| `aino_secret_key` | Secret key AINO (wajib) |
+| `aino_env` | `development` (default) \| `staging` \| `production` — memilih base URL bila `aino_api_url` kosong |
+| `aino_api_url` | Override base URL (mis. mock/test) |
+| `payment_gateway_callback_url` | URL callback/finish (wajib untuk AINO; dikirim sebagai field `callback`) |
 
 **Alur**:
 
 1. `GET /penginapan/payment-gateway` → `{provider, configured, webhook_path}` — frontend cek gateway aktif.
 2. Check-in / `POST /penginapan/payments` dengan `status: "pending"`.
-3. `POST /penginapan/payments/:id/pay` → charge QRIS ke gateway → `{external_id, qr_string, expires_at}` — frontend render `qr_string` sebagai gambar QR (mis. lib qrCode) lalu tamu scan. Idempoten: QRIS pending yang belum kedaluwarsa dikembalikan ulang tanpa charge baru. `404 NOT_CONFIGURED` bila gateway belum diset; `409` bila payment `lunas`/`batal`; `502 GATEWAY_ERROR` bila API gateway gagal.
+3. `POST /penginapan/payments/:id/pay` → charge QRIS/VA ke gateway → `{external_id, payment_type, qr_string|va_number, expires_at}` — frontend render QR atau tampilkan nomor VA. Body opsional `{"type":"qris"}` (default) atau `{"type":"va","bank":"bca"}` (khusus AINO). Idempoten: tagihan pending yang belum kedaluwarsa dikembalikan ulang tanpa charge baru. `404 NOT_CONFIGURED` bila gateway belum diset; `409` bila payment `lunas`/`batal`; `502 GATEWAY_ERROR` bila API gateway gagal.
+   - `POST /penginapan/payments/:id/query` (AINO) → inquiry status final ke gateway, update `gateway_status` dan `status` bila lunas.
 4. Gateway memanggil webhook public:
    - **Midtrans** `POST /penginapan/webhooks/midtrans` — API Midtrans QRIS (`POST /v2/charge`, body `{payment_type:"qris", transaction_details:{order_id,gross_amount}}`); verifikasi `signature_key` = SHA512(`order_id` + `status_code` + `gross_amount` + server key) — **urutan wajib sesuai docs**; `settlement`/`capture` → payment **lunas** (+ `paid_at`); `cancel`/`deny` → `gateway_status` saja; `expire` → `gateway_status`. `gross_amount` wajib sama dengan `amount` payment (selisih → `403`).
    - **Xendit** `POST /penginapan/webhooks/xendit` — API Xendit QR Code (`POST /qr_codes`, dynamic; auth Basic + header `api-version: 2022-07-31`); verifikasi header `X-Callback-Token`; status `PAID`/`SETTLED` → **lunas**; `FAILED`/`EXPIRED` → `gateway_status` saja (payment tetap `pending`).
+   - **AINO** `POST /penginapan/webhooks/aino` — Finish Notify (`{referenceNo, acquireReferenceNo, orderId, orderDate, paymentType, amount, statusCode, statusLabel}`); `statusCode` `3`/`paid` → **lunas** (+ `paid_at`), `1` pending, `2/4/5` → `gateway_status` saja. Respons format AINO `{responseCode,responseMessage}`; order tak dikenal/amount beda → `responseCode "400"`. Tanpa signature (sesuai spec) → validasi via `orderId` + `amount`.
    - Signature/token salah → `401`; `external_id` tak dikenal → `404`; webhook ganda saat sudah lunas → `200` idempoten.
 5. Setelah lunas (webhook) → buka `GET /penginapan/payments/:id/receipt?autoprint=1`.
 
-Kolom gateway di tabel `payments` (AutoMigrate; upgrade DB lama: `migrations/mysql/005_upgrade_payments_gateway.sql`): `gateway`, `external_id` (index), `qr_string`, `gateway_status`, `gateway_expires_at` (legacy `invoice_url`/`snap_token` tidak dipakai alur QRIS) — semua ikut ter-serialize di response `GET/POST /penginapan/payments`.
+Kolom gateway di tabel `payments` (AutoMigrate; upgrade DB lama: `migrations/mysql/005_upgrade_payments_gateway.sql` + `024_upgrade_payments_aino.sql`): `gateway`, `external_id` (index), `gateway_reference_no` (index), `payment_type`, `qr_string`, `va_number`, `va_bank`, `gateway_status`, `gateway_expires_at` (legacy `invoice_url`/`snap_token` tidak dipakai alur QRIS/VA) — semua ikut ter-serialize di response `GET/POST /penginapan/payments`.
 
 **Hold pembayaran cash (timeout otomatis):** payment `pending` metode **cash** tanpa gateway yang lebih tua dari config `payment_hold_minutes` (menit; default **15**; `0` = nonaktif; set via `POST/PUT /penginapan/configs`) otomatis → `status='batal'` **dan** tamu terkait yang belum lunas di-check-out otomatis (history `check-out otomatis: pembayaran timeout`) sehingga kamar langsung `available` + event WS terkirim. Sweeper jalan tiap 60 detik. Payment yang sudah di-charge gateway tidak kena aturan ini (expiry ikut provider).
 

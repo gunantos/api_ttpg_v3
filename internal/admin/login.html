@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Masuk — TTPG Console</title>
+<style>
+:root{
+  --bg:#070b14; --card:#0f172a; --card2:#0b1322; --line:#1e293b;
+  --txt:#e5eefc; --mut:#94a3b8; --acc:#6366f1; --acc2:#8b5cf6;
+  --err:#ef4444; --errbg:rgba(239,68,68,.12);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  font:14.5px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color:var(--txt);
+  background:
+    radial-gradient(1100px 600px at 12% -10%, #1e1b4b 0%, transparent 60%),
+    radial-gradient(900px 520px at 100% 0%, #0f172a 0%, transparent 55%),
+    radial-gradient(700px 500px at 50% 120%, #172554 0%, transparent 60%),
+    var(--bg);
+  display:flex; align-items:center; justify-content:center;
+  min-height:100vh; padding:24px;
+}
+.wrap{width:100%; max-width:430px; animation:fade .5s ease both}
+@keyframes fade{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.brand{text-align:center;margin-bottom:26px}
+.brand .logo{
+  width:58px;height:58px;margin:0 auto 14px;border-radius:16px;
+  background:linear-gradient(135deg,var(--acc),var(--acc2));
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 14px 40px rgba(99,102,241,.45);
+  font-size:26px
+}
+.brand h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.4px}
+.brand h1 span{color:#818cf8}
+.brand p{margin:6px 0 0;color:var(--mut);font-size:13px}
+.card{
+  background:linear-gradient(180deg,rgba(15,23,42,.92),rgba(11,19,34,.92));
+  border:1px solid var(--line);
+  border-radius:20px;
+  padding:30px 28px 26px;
+  box-shadow:0 30px 70px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.03);
+  backdrop-filter:blur(14px);
+}
+.card h2{margin:0 0 4px;font-size:17px;font-weight:700}
+.card .sub{margin:0 0 22px;color:var(--mut);font-size:13px}
+.alert{
+  display:none; align-items:center; gap:9px;
+  background:var(--errbg); border:1px solid rgba(239,68,68,.35);
+  color:#fecaca; border-radius:11px; padding:11px 13px;
+  font-size:13px; margin-bottom:18px
+}
+.alert.show{display:flex}
+.alert svg{flex:none}
+.field{margin-bottom:16px}
+.field label{
+  display:block; font-size:11.5px; font-weight:700;
+  letter-spacing:.6px; text-transform:uppercase;
+  color:var(--mut); margin-bottom:7px
+}
+.inputwrap{position:relative;display:flex;align-items:center}
+.inputwrap svg.lead{
+  position:absolute;left:13px;color:#64748b;pointer-events:none
+}
+.inputwrap input{
+  width:100%;
+  background:var(--card2);
+  border:1px solid var(--line);
+  color:var(--txt);
+  border-radius:11px;
+  padding:12px 14px 12px 42px;
+  font-size:14.5px;
+  outline:none;
+  transition:border-color .16s, box-shadow .16s, background .16s;
+}
+.inputwrap input::placeholder{color:#475569}
+.inputwrap input:focus{
+  border-color:var(--acc); background:#0d1626;
+  box-shadow:0 0 0 4px rgba(99,102,241,.16)
+}
+.toggle{
+  position:absolute;right:8px;background:none;border:none;cursor:pointer;
+  color:#64748b;padding:6px;border-radius:8px;display:flex;align-items:center
+}
+.toggle:hover{color:var(--txt);background:rgba(148,163,184,.1)}
+.btn{
+  width:100%; margin-top:6px;
+  padding:12px 16px; border:none; border-radius:11px;
+  background:linear-gradient(135deg,var(--acc),var(--acc2));
+  color:#fff; font-size:15px; font-weight:700; letter-spacing:.2px;
+  cursor:pointer;
+  box-shadow:0 12px 30px rgba(99,102,241,.4);
+  transition:transform .12s, filter .16s, box-shadow .16s;
+  display:flex;align-items:center;justify-content:center;gap:9px
+}
+.btn:hover{filter:brightness(1.08)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.65;cursor:not-allowed;box-shadow:none}
+.spinner{
+  width:16px;height:16px;border-radius:50%;
+  border:2px solid rgba(255,255,255,.35);border-top-color:#fff;
+  animation:spin .7s linear infinite;display:none
+}
+.btn.loading .spinner{display:inline-block}
+.btn.loading .label{opacity:.85}
+@keyframes spin{to{transform:rotate(360deg)}}
+.foot{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-top:18px;font-size:12px;color:#64748b
+}
+.foot a{color:#818cf8;text-decoration:none}
+.foot a:hover{text-decoration:underline}
+.copy{text-align:center;color:#475569;font-size:11.5px;margin-top:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div class="logo">🛡️</div>
+    <h1>TTPG <span>Console</span></h1>
+    <p>Terminal Terpadu — Panel Administrator</p>
+  </div>
+
+  <div class="card">
+    <h2>Selamat datang kembali</h2>
+    <p class="sub">Masuk dengan akun administrator Anda untuk melanjutkan.</p>
+
+    <div class="alert" id="alert">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span id="alertMsg">Username atau password salah.</span>
+    </div>
+
+    <form id="loginForm" method="post" action="/admin/login" autocomplete="on" novalidate>
+      <div class="field">
+        <label for="username">Username</label>
+        <div class="inputwrap">
+          <svg class="lead" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <input type="text" id="username" name="username" placeholder="Masukkan username" autocomplete="username" autofocus required>
+        </div>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="inputwrap">
+          <svg class="lead" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <input type="password" id="password" name="password" placeholder="••••••••" autocomplete="current-password" required>
+          <button type="button" class="toggle" id="togglePw" aria-label="Tampilkan password">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+      <button type="submit" class="btn" id="btnLogin">
+        <span class="spinner"></span>
+        <span class="label">Masuk</span>
+      </button>
+    </form>
+
+    <div class="foot">
+      <span>Butuh bantuan?</span>
+      <a href="/docs" target="_blank" rel="noopener">Dokumentasi API</a>
+    </div>
+  </div>
+
+  <p class="copy">TTPG Admin Console © 2026</p>
+</div>
+
+<script>
+(function(){
+  var form = document.getElementById('loginForm');
+  var alertBox = document.getElementById('alert');
+  var alertMsg = document.getElementById('alertMsg');
+  var btn = document.getElementById('btnLogin');
+  var pw = document.getElementById('password');
+  var toggle = document.getElementById('togglePw');
+
+  var params = new URLSearchParams(location.search);
+  if(params.get('error')){
+    alertBox.classList.add('show');
+    alertMsg.textContent = params.get('msg') || 'Username atau password salah. Silakan coba lagi.';
+  }
+
+  toggle.addEventListener('click', function(){
+    if(pw.type === 'password'){ pw.type = 'text'; toggle.setAttribute('aria-label','Sembunyikan password'); }
+    else { pw.type = 'password'; toggle.setAttribute('aria-label','Tampilkan password'); }
+  });
+
+  form.addEventListener('submit', function(e){
+    var u = document.getElementById('username').value.trim();
+    var p = pw.value;
+    if(!u || !p){
+      e.preventDefault();
+      alertBox.classList.add('show');
+      alertMsg.textContent = 'Username dan password wajib diisi.';
+      return;
+    }
+    alertBox.classList.remove('show');
+    btn.classList.add('loading');
+    btn.disabled = true;
+    btn.querySelector('.label').textContent = 'Memproses…';
+  });
+})();
+</script>
+</body>
+</html>

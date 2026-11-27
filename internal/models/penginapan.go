@@ -96,26 +96,30 @@ type PenginapanGuest struct {
 func (PenginapanGuest) TableName() string { return "guests" }
 
 type Payment struct {
-	ID               int             `gorm:"primaryKey;column:id;type:int(11);autoIncrement" json:"id"`
-	Amount           int             `gorm:"column:amount;type:int(11);not null;default:0" json:"amount"`
-	PaymentMethodID  int             `gorm:"column:payment_method_id;type:int(11);not null" json:"payment_method_id"`
-	PaymentMethod    *PaymentMethod  `gorm:"foreignKey:PaymentMethodID" json:"payment_method,omitempty"`
-	SourceID         int             `gorm:"column:source_id;type:int(11);not null" json:"source_id"`
-	Source           *PurchaseSource `gorm:"foreignKey:SourceID" json:"source,omitempty"`
-	Status           string          `gorm:"column:status;type:enum('pending','lunas','batal');not null;default:pending" json:"status"`
-	Note             *string         `gorm:"column:note;size:250" json:"note"`
-	PaidAt           *time.Time      `gorm:"column:paid_at" json:"paid_at"`
-	UserID           *uint           `gorm:"column:user_id;type:int(11)" json:"user_id"`
-	Gateway          string          `gorm:"column:gateway;size:20" json:"gateway"`
-	ExternalID       *string         `gorm:"column:external_id;size:100;index" json:"external_id"`
-	QRString         *string         `gorm:"column:qr_string;size:1000" json:"qr_string"`
-	InvoiceURL       *string         `gorm:"column:invoice_url;size:500" json:"invoice_url"`
-	SnapToken        *string         `gorm:"column:snap_token;size:255" json:"snap_token"`
-	GatewayStatus    *string         `gorm:"column:gateway_status;size:30" json:"gateway_status"`
-	GatewayExpiresAt *time.Time      `gorm:"column:gateway_expires_at" json:"gateway_expires_at"`
-	CreatedAt        time.Time       `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt        time.Time       `gorm:"column:updated_at" json:"updated_at"`
-	Guests           []PaymentGuest  `gorm:"foreignKey:PaymentID" json:"guests,omitempty"`
+	ID                 int             `gorm:"primaryKey;column:id;type:int(11);autoIncrement" json:"id"`
+	Amount             int             `gorm:"column:amount;type:int(11);not null;default:0" json:"amount"`
+	PaymentMethodID    int             `gorm:"column:payment_method_id;type:int(11);not null" json:"payment_method_id"`
+	PaymentMethod      *PaymentMethod  `gorm:"foreignKey:PaymentMethodID" json:"payment_method,omitempty"`
+	SourceID           int             `gorm:"column:source_id;type:int(11);not null" json:"source_id"`
+	Source             *PurchaseSource `gorm:"foreignKey:SourceID" json:"source,omitempty"`
+	Status             string          `gorm:"column:status;type:enum('pending','lunas','batal');not null;default:pending" json:"status"`
+	Note               *string         `gorm:"column:note;size:250" json:"note"`
+	PaidAt             *time.Time      `gorm:"column:paid_at" json:"paid_at"`
+	UserID             *uint           `gorm:"column:user_id;type:int(11)" json:"user_id"`
+	Gateway            string          `gorm:"column:gateway;size:20" json:"gateway"`
+	ExternalID         *string         `gorm:"column:external_id;size:100;index" json:"external_id"`
+	GatewayReferenceNo *string         `gorm:"column:gateway_reference_no;size:64;index" json:"gateway_reference_no"`
+	PaymentType        *string         `gorm:"column:payment_type;size:20" json:"payment_type"`
+	VANumber           *string         `gorm:"column:va_number;size:64" json:"va_number"`
+	VABank             *string         `gorm:"column:va_bank;size:20" json:"va_bank"`
+	QRString           *string         `gorm:"column:qr_string;size:1000" json:"qr_string"`
+	InvoiceURL         *string         `gorm:"column:invoice_url;size:500" json:"invoice_url"`
+	SnapToken          *string         `gorm:"column:snap_token;size:255" json:"snap_token"`
+	GatewayStatus      *string         `gorm:"column:gateway_status;size:30" json:"gateway_status"`
+	GatewayExpiresAt   *time.Time      `gorm:"column:gateway_expires_at" json:"gateway_expires_at"`
+	CreatedAt          time.Time       `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt          time.Time       `gorm:"column:updated_at" json:"updated_at"`
+	Guests             []PaymentGuest  `gorm:"foreignKey:PaymentID" json:"guests,omitempty"`
 }
 
 func (Payment) TableName() string { return "payments" }
