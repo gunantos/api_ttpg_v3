@@ -208,7 +208,7 @@ cd scripts/testing && ./reset.sh && ./test_api.sh && ./test_env_flags.sh && ./te
 - **Integrasi AINO (QRIS MPM + VA)**: [`docs/aino-integration.md`](docs/aino-integration.md) — konfigurasi, Generate/Query/Finish Notify, pemetaan status, troubleshooting
 - **Panduan payment**: [`docs/payment-tutorial.md`](docs/payment-tutorial.md) — langkah konfigurasi & alur Midtrans/Xendit/AINO
 - **API Penginapan (khusus frontend)**: [`docs/api-penginapan.md`](docs/api-penginapan.md) — ringkas, contoh request/response, aturan & jebakan; dikirim ke agent/pengembang frontend penginapan
-- **Bus masuk terminal**: [`docs/bus-masuk.md`](docs/bus-masuk.md) — alur entry, aturan 24 jam, pembayaran, gate/ANPR, config, endpoint
+- **Bus masuk terminal (panduan API lengkap)**: [`docs/bus-masuk.md`](docs/bus-masuk.md) — setup, autentikasi, semua endpoint + contoh request/response, alur 24 jam, kamera ANPR, gate/mainless, webhook AINO, struk 88mm, kode error & troubleshooting
 - **Roadmap**: [`docs/roadmap.md`](docs/roadmap.md) — status fitur & rencana lanjutan (bus masuk, parkir, integrasi gate/ANPR/device)
 - **Instruksi agent/kontributor**: [`AGENTS.md`](AGENTS.md) — wajib dibaca; setiap perubahan kode harus memperbarui README ini, `AGENTS.md`, dan `docs/api.md`.
 

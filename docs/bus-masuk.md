@@ -1,133 +1,690 @@
-# Sistem Bus Masuk Terminal
+# Panduan Lengkap API Bus Masuk Terminal
 
-Dokumen ini menjelaskan modul **bus masuk terminal** (DB `ttpg_bus_masuk`) — mulai dari entry, aturan retribusi 24 jam, pembayaran (tunai/emoney AIONO/QRIS AINO), kamera ANPR Hikvision, QR token internal, perintah buka palang, hingga struk 88mm.
+Dokumen ini adalah panduan penggunaan **modul bus masuk terminal** (database `ttpg_bus_masuk`): instalasi, autentikasi, seluruh endpoint dengan contoh request/response, alur entry–bayar–gate–keluar, konfigurasi kamera/gateway, webhook, struk 88mm, kode error, testing, dan troubleshooting.
 
-## 1. Arsitektur
+> Format response mengikuti standar proyek: `{success, message, data, pagination?, errors?}` — kecuali webhook AINO yang memakai format `{responseCode, responseMessage}`.
+
+---
+
+## Daftar Isi
+
+1. [Ringkasan & arsitektur](#1-ringkasan--arsitektur)
+2. [Persiapan & konfigurasi awal](#2-persiapan--konfigurasi-awal)
+3. [Autentikasi](#3-autentikasi)
+4. [Referensi endpoint](#4-referensi-endpoint)
+5. [Alur penggunaan](#5-alur-penggunaan)
+6. [Aturan retribusi 24 jam](#6-aturan-retribusi-24-jam)
+7. [Integrasi kamera Hikvision (ANPR)](#7-integrasi-kamera-hikvision-anpr)
+8. [Integrasi gate / mainless](#8-integrasi-gate--mainless)
+9. [Pembayaran & webhook](#9-pembayaran--webhook)
+10. [Struk 88mm & QR token](#10-struk-88mm--qr-token)
+11. [Tabel konfigurasi (`bus_configs`)](#11-tabel-konfigurasi-bus_configs)
+12. [Kode error](#12-kode-error)
+13. [Contoh cURL end-to-end](#13-contoh-curl-end-to-end)
+14. [Testing](#14-testing)
+15. [Troubleshooting](#15-troubleshooting)
+16. [Catatan produksi](#16-catatan-produksi)
+
+---
+
+## 1. Ringkasan & arsitektur
+
+### Database
 
 | DB | Peran |
 |---|---|
-| `ttpg` (`MAIN_DSN`, `db.DB`) | `tbl_bus`, `terminal_trayek_main`, `tbl_tujuan` (dibaca, tidak diubah) |
-| `ttpg_bus_masuk` (`BUS_DSN`, `db.BusDB`) | `bus_entries`, `bus_payments`, `bus_configs`, `bus_gate_events` |
-| `ttpg_users` | JWT petugas + aturan `api_url` |
+| `ttpg` (`MAIN_DSN`, `db.DB`) | Master: `tbl_bus`, `terminal_trayek_main`, `tbl_tujuan` — **dibaca saja** |
+| `ttpg_bus_masuk` (`BUS_DSN`, `db.BusDB`) | Transaksi: `bus_entries`, `bus_payments`, `bus_configs`, `bus_gate_events` |
+| `ttpg_users` (`USERS_DSN`) | Autentikasi petugas & aturan `api_url` |
 
-Server tetap berjalan bila `BUS_DSN` gagal konek (log warning); endpoint bus menjawab `503`. AutoMigrate dijalankan saat start.
+Server tetap berjalan walau `BUS_DSN` gagal konek (log warning); endpoint bus menjawab `503`. Tabel dibuat otomatis via AutoMigrate saat start; skema kanonik: `migrations/mysql/026_create_ttpg_bus_masuk.sql`.
 
-Data bus tidak bisa di-JOIN lintas DB → `id_bus`, `asal`, `tujuan`, `trayek` di-**snapshot** ke baris `bus_entries` saat entry.
+Karena MySQL tidak bisa `JOIN` lintas database, data bus (`id_bus`, `asal`, `tujuan`, `trayek`) di-**snapshot** ke baris `bus_entries` saat entry. Perubahan master setelahnya tidak mengubah entry lama.
 
-## 2. Tabel
+### Tabel
 
-- `bus_entries`: `id`, `id_bus`, `nopol`, `ai_nopol`, `sumber_nopol`, `terdaftar`, `keterangan`, `asal(_id)`, `tujuan(_id)`, `trayek_main_id`, `trayek_kode`, `jam_masuk`, `jam_keluar`, `status`, `status_bayar`, `metode_bayar`, `token_qr` (unique), `nopol_photo`, `bus_photo`, `petugas`
-- `bus_payments`: `id`, `id_entry`, `external_id`, `metode`, `nominal`, `status`, `gateway`, `gateway_reference_no`, `nomor_kartu`, `qr_string`, `raw_callback`, `expires_at`, `paid_at`
-- `bus_configs`: `key_configs` (unique), `value_configs`
-- `bus_gate_events`: `id`, `id_entry`, `event`, `token`, `hasil`
-
-Migration: `migrations/mysql/026_create_ttpg_bus_masuk.sql`.
-
-## 3. Alur
-
-1. Bus datang → mainless gate `POST /bus/entries/start` (JSON: `nopol?`, `ai_nopol?`, `petugas?`, `device_id?`; multipart opsional `nopol_photo`, `bus_photo`).
-2. Bila ada `device_id` dan nopol kosong → server panggil ANPR (`hikvision_anpr_url`) untuk baca `ai_nopol`. Foto diambil dari `hikvision_anpr_photo_url` dan `hikvision_body_photo_url` (Basic auth dari config), disimpan ke `$UPLOAD_DIR/bus/{anpr,body}` dengan nama `<unix>_<rand>.<ext>` (JPG/PNG/WebP, ≤5MB untuk multipart).
-3. `ai_nopol` dipakai sebagai `nopol`; lookup `tbl_bus`. Ketemu → `terdaftar=true` + snapshot asal/tujuan/trayek. Tidak ketemu → tetap diproses, `terdaftar=false`, `keterangan="tidak terdaftar"`.
-4. Hitung retribusi:
-   - `rolling` (default): ada entry `lunas`/`gratis_24j` untuk nopol dalam 24 jam WIB → **gratis** (`status_bayar=gratis_24j`).
-   - `calendar`: ada entry lunas pada **hari kalender WIB sama** → **gratis**.
-   - `setiap_masuk`: selalu `belum_bayar`.
-5. Entry dibuat + `token_qr` hex 32 karakter (selalu valid).
-6. Bayar (tunai / emoney / QRIS) → `status_bayar=lunas`.
-7. Struk 88mm dicetak (juga saat gratis) berisi bukti bayar + QR token.
-8. Token discan petugas/`mainless` → `POST /bus/gate/scan` atau `POST /bus/entries/:id/scan` → server **perintahkan gate buka** (`gate_open_url` + `gate_token`) → `bus_gate_events` tercatat.
-9. Keluar: tap/scan token lagi → `POST /bus/entries/:id/exit` → isi `jam_keluar`, `status=keluar`, **tanpa biaya tambahan**.
-
-## 4. Pembayaran
-
-| Metode | Endpoint / alur |
+| Tabel | Kolom utama |
 |---|---|
-| Tunai | `POST /bus/entries/:id/pay/cash` → payment `paid`, entry `lunas` |
-| Emoney AIONO | Device mainless tap kartu → `POST /bus/webhooks/payment` (public) dengan `{entry_id|token, method:"emoney", amount, card_no, status:"paid"}` → `lunas`, `nomor_kartu` tersimpan; `raw_callback` disimpan apa adanya |
-| QRIS AINO | `POST /bus/entries/:id/pay/qris` → charge AINO `/payment/v1/request` → `qr_string` → Finish Notify `POST /bus/webhooks/aino` (public, format AINO `{responseCode,responseMessage}`, tanpa signature, validasi `orderId` + `amount`) → `lunas`. Alternatif: mainless tap QRIS → push ke `/bus/webhooks/payment` dengan `method:"qris"` |
-| Cek status | `POST /bus/entries/:id/pay/query` → AINO `/payment/v1/inquiry` → `paid` → lunas |
+| `bus_entries` | `id`, `id_bus`, `nopol`, `ai_nopol`, `sumber_nopol` (`anpr`/`manual`), `terdaftar`, `keterangan`, `asal`, `asal_id`, `tujuan`, `tujuan_id`, `trayek_kode`, `jam_masuk`, `jam_keluar`, `status` (`masuk`/`keluar`), `status_bayar` (`belum_bayar`/`gratis_24j`/`lunas`), `metode_bayar`, `token_qr` (unique), `nopol_photo`, `bus_photo`, `petugas` |
+| `bus_payments` | `id`, `id_entry`, `external_id`, `metode`, `nominal`, `status`, `gateway`, `gateway_reference_no`, `nomor_kartu`, `qr_string`, `raw_callback`, `expires_at`, `paid_at` |
+| `bus_configs` | `id_configs`, `key_configs` (unique), `value_configs` |
+| `bus_gate_events` | `id`, `id_entry`, `event`, `token`, `hasil`, `created_at` |
 
-Idempoten: tagihan QRIS `pending` belum kedaluwarsa dikembalikan ulang tanpa charge baru. Webhook ganda → `200 Successful`.
+### Alur singkat
 
-## 5. Kamera Hikvision (ISAPI configurable)
+```
+Bus datang
+  → mainless/gate: POST /bus/entries/start
+  → server: tangkap kamera ANPR + body (Hikvision ISAPI)
+  → lookup nopol di tbl_bus (boleh "tidak terdaftar")
+  → hitung aturan 24 jam (WIB)
+  → entry dibuat + QR token unik
+  → bayar: tunai / emoney AIONO (push) / QRIS AINO
+  → struk 88mm dicetak (bukti bayar + QR token)
+  → token discan petugas → server perintahkan gate buka
+  → bus keluar: tap/scan token lagi (tanpa biaya)
+```
 
-| Key config | Fungsi |
+---
+
+## 2. Persiapan & konfigurasi awal
+
+### 2.1 Env
+
+| Env | Default | Keterangan |
+|---|---|---|
+| `BUS_DSN` | `api2:…@tcp(192.168.1.3:3306)/ttpg_bus_masuk?parseTime=true` | Database modul bus masuk |
+| `UPLOAD_DIR` | `uploads` | Foto disimpan di `$UPLOAD_DIR/bus/anpr` dan `$UPLOAD_DIR/bus/body` |
+| `MAIN_DSN` | …/`ttpg` | Master bus/trayek/tujuan |
+| `USERS_DSN` | …/`ttpg_users` | Auth |
+
+Contoh menjalankan server lokal untuk bus (port 3082):
+
+```bash
+go build -o ttpg_server .
+PORT=3082 \
+AUTH_DSN='api2:andtho1989@tcp(127.0.0.1:13306)/ttpg_auth?parseTime=true' \
+MAIN_DSN='api2:andtho1989@tcp(127.0.0.1:13306)/ttpg?parseTime=true' \
+PENGINAPAN_DSN='api2:andtho1989@tcp(127.0.0.1:13306)/ttpg_penginapan?parseTime=true' \
+USERS_DSN='api2:andtho1989@tcp(127.0.0.1:13306)/ttpg_users?parseTime=true' \
+BUS_DSN='api2:andtho1989@tcp(127.0.0.1:13306)/ttpg_bus_masuk?parseTime=true' \
+MONGO_URI='mongodb://127.0.0.1:27017' \
+UPLOAD_DIR='uploads' ./ttpg_server &
+```
+
+### 2.2 Migrasi
+
+```bash
+mysql -u api2 -p ttpg_bus_masuk < migrations/mysql/026_create_ttpg_bus_masuk.sql
+```
+
+### 2.3 Seed config minimum
+
+Semua config disimpan di tabel `bus_configs` dan diubah lewat `POST /bus/config` (JWT). Nilai awal yang disarankan:
+
+| Key | Nilai | Wajib |
+|---|---|---|
+| `tarif` | `10000` | ya |
+| `mode_24j` | `rolling` (`rolling`\|`calendar`\|`setiap_masuk`) | ya |
+| `payment_gateway` | `aino` | untuk QRIS |
+| `aino_merchant_code`, `aino_secret_key`, `aino_env`, `aino_api_url` | dari AINO | untuk QRIS |
+| `payment_gateway_callback_url` | `https://<domain>/bus/webhooks/aino` | untuk QRIS |
+| `gate_open_url`, `gate_token` | dari vendor gate | untuk buka palang |
+| `hikvision_*` | IP/user/pass/URL | untuk ANPR & foto |
+
+Contoh upsert:
+
+```bash
+curl -X POST http://localhost:3082/bus/config \
+  -H 'X-API-Key: 12345' -H 'Content-Type: application/json' \
+  -d '{"key_configs":"tarif","value_configs":"10000"}'
+```
+
+Semua perhitungan waktu memakai **WIB (UTC+7)**.
+
+---
+
+## 3. Autentikasi
+
+Endpoint bus masuk (kecuali webhook & struk) berada di bawah `auth.AuthMiddleware()` — sama seperti endpoint lain di proyek ini.
+
+| Cara | Header | Keterangan |
+|---|---|---|
+| API key super | `X-API-Key: <env API_KEY>` | Default `12345` (production dapat berbeda) |
+| API key user | `X-API-Key: <user.secret_key>` | Dari `ttpg_users.user`, user aktif |
+| JWT | `Authorization: Bearer <token>` | Dari `POST /auth`, berlaku 7 hari |
+| Basic | `Authorization: Basic base64(username:password)` | User `ttpg_users.user` (bcrypt) |
+
+Endpoint **tanpa auth**:
+
+- `POST /bus/webhooks/payment`
+- `POST /bus/webhooks/aino`
+- `GET /bus/receipt/:id?autoprint=1`
+
+Bila ada baris `api_url` untuk path bus di `ttpg_users`, berlaku aturan skema/izin seperti endpoint lain (403 bila tidak sesuai). Tanpa baris `api_url`, semua skema auth di atas diterima.
+
+---
+
+## 4. Referensi endpoint
+
+### 4.1 `POST /bus/entries/start` — Buat entry
+
+**Auth:** JWT/API key. **Content-Type:** `application/json` (data) atau `multipart/form-data` (foto).
+
+| Field | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `nopol` | string | tidak | Nomor polisi; bila kosong, diambil dari `ai_nopol` kamera ANPR |
+| `ai_nopol` | string | tidak | Nopol hasil ANPR (di-uppercase) |
+| `petugas` | string | tidak | Nama/id petugas |
+| `device_id` | string | tidak | Bila diisi dan `nopol` kosong → server panggil kamera ANPR |
+| `nopol_photo` | file | tidak | Multipart, JPG/PNG/WebP ≤5MB |
+| `bus_photo` | file | tidak | Multipart, JPG/PNG/WebP ≤5MB |
+
+> Catatan: field data dibaca dari **JSON body**. Jika mengirim multipart, `nopol` tidak dibaca dari form — isi `nopol` lewat `ai_nopol`/`device_id` (ANPR) atau kirim JSON tanpa multipart. Foto normalnya sudah diambil server dari kamera, sehingga multipart jarang diperlukan.
+
+Request:
+
+```http
+POST /bus/entries/start
+X-API-Key: 12345
+Content-Type: application/json
+
+{"nopol":"B 1234 ABC","petugas":"loket-1"}
+```
+
+Response 200:
+
+```json
+{
+  "success": true,
+  "message": "Entry bus berhasil dicatat",
+  "data": {
+    "entry_id": 1,
+    "token_qr": "c2ea43b909510a1c57d6b29136006659",
+    "nopol": "B 1234 ABC",
+    "ai_nopol": "",
+    "sumber_nopol": "manual",
+    "terdaftar": true,
+    "keterangan": "",
+    "asal": "Jakarta",
+    "tujuan": "Bekasi",
+    "trayek_kode": "T01-JKT-BKS",
+    "jam_masuk": "2026-11-27T08:00:00+07:00",
+    "status_bayar": "belum_bayar",
+    "butuh_bayar": true,
+    "tarif": 10000,
+    "sisa_24j_menit": 0,
+    "nopol_photo": "1764200000_ab12cd34.jpg",
+    "bus_photo": "1764200001_ef56gh78.jpg",
+    "receipt_url": "/bus/receipt/1"
+  }
+}
+```
+
+Nopol tidak terdaftar tetap diproses:
+
+```json
+{"terdaftar": false, "keterangan": "tidak terdaftar", "asal": "", "tujuan": ""}
+```
+
+Error: `400` nopol/ai_nopol kosong; `503` DB belum tersedia.
+
+---
+
+### 4.2 `POST /bus/entries/:id/pay/cash` — Bayar tunai
+
+**Auth:** JWT/API key. Tanpa body.
+
+Response 200:
+
+```json
+{"success":true,"data":{"entry_id":1,"status":"lunas","nominal":10000}}
+```
+
+Error: `409` entry sudah `lunas`/`gratis_24j`; `404` entry tidak ditemukan.
+
+---
+
+### 4.3 `POST /bus/entries/:id/pay/qris` — Buat tagihan QRIS AINO
+
+**Auth:** JWT/API key. Tanpa body.
+
+Response 200 (QRIS baru):
+
+```json
+{
+  "success": true,
+  "data": {
+    "entry_id": 1,
+    "payment_id": 1,
+    "external_id": "BUS-1-1764200000",
+    "reference_no": "61120260208201224",
+    "qr_string": "00020101021226570011ID.DANA.WWW...",
+    "expires_at": "2026-11-27T08:10:00Z"
+  }
+}
+```
+
+Idempoten: bila sudah ada payment `pending` dengan `external_id` dan `qr_string`, data lama dikembalikan (message "Tagihan QRIS sudah ada") tanpa charge ulang.
+
+Error: `404` gateway belum dikonfigurasi; `409` sudah lunas; `502 GATEWAY_ERROR`.
+
+---
+
+### 4.4 `POST /bus/entries/:id/pay/query` — Inquiry AINO
+
+**Auth:** JWT/API key. Tanpa body.
+
+Response 200:
+
+```json
+{"success":true,"data":{"entry_id":1,"status":"paid","gateway_status":"paid","amount":10000}}
+```
+
+`paid` → payment & entry menjadi `lunas` + `paid_at`.
+
+Error: `409` belum ada tagihan gateway; `400` provider tidak mendukung inquiry; `502 GATEWAY_ERROR`.
+
+---
+
+### 4.5 `POST /bus/webhooks/payment` — Push sukses emoney/QRIS dari mainless
+
+**Public.** Format respons AINO: `{"responseCode":"200","responseMessage":"Successful"}`.
+
+Body (contoh emoney):
+
+```json
+{
+  "event": "payment_success",
+  "entry_id": 1,
+  "method": "emoney",
+  "amount": "10000",
+  "card_no": "EMONY-1",
+  "reference_no": "REF-123",
+  "status": "paid",
+  "paid_at": "2026-11-27T08:01:00+07:00"
+}
+```
+
+| Field | Keterangan |
 |---|---|
-| `hikvision_anpr_url` | Endpoint JSON/ANPR → field `ai_nopol`, `plateNo`, `licensePlate`, `nopol`, `plate_number` (dibaca urut) |
-| `hikvision_anpr_user`, `hikvision_anpr_pass` | Basic auth kamera ANPR |
-| `hikvision_anpr_photo_url` | Snapshot foto plat (JPEG/PNG/WebP) |
-| `hikvision_body_user`, `hikvision_body_pass` | Basic auth kamera body |
-| `hikvision_body_photo_url` | Snapshot foto body bus |
+| `entry_id` **atau** `token` **atau** `external_id` | Penentu entry. Cukup salah satu |
+| `method` | `emoney` / `qris` / `cash`; default `emoney` |
+| `amount` | Nominal (string/angka) |
+| `status` | `paid`/`success`/`settlement`/`lunas` → lunas; lainnya diabaikan (200) |
+| `card_no`, `reference_no`, `paid_at`, field lain | Disimpan (`nomor_kartu`, `gateway_reference_no`, `paid_at`, `raw_callback`) |
 
-IP/user/pass **diisi manual** oleh operator lewat `POST /bus/config`. `POST /bus/camera/capture` dipakai untuk uji tanpa membuat entry.
+Respons kegagalan tetap HTTP 200:
 
-## 6. Gate / mainless (placeholder)
+```json
+{"responseCode":"400","responseMessage":"Invalid Order ID"}
+```
 
-Payload masih placeholder; field tambahan diterima dan disimpan di `raw_callback`:
+---
+
+### 4.6 `POST /bus/webhooks/aino` — Finish Notify AINO
+
+**Public.** Tanpa signature — validasi via `orderId` (= `external_id`) dan `amount`.
+
+Body:
+
+```json
+{
+  "referenceNo": "61120260208201224",
+  "acquireReferenceNo": "ACQ-1",
+  "orderId": "BUS-1-1764200000",
+  "orderDate": "2026-11-27 08:01:00",
+  "paymentType": "QRIS",
+  "amount": "10000",
+  "statusCode": "3",
+  "statusLabel": "paid"
+}
+```
+
+`statusCode`: `1` pending · `2` expired · `3` paid · `4` failed · `5` canceled. `3` → lunas + `paid_at` (dari `orderDate`); lainnya → `gateway_status` saja.
+
+Respons: `200 Successful` · `400 Invalid Payload` · `400 Invalid Order ID` · `400 Amount Mismatch` · `400 Gateway Not Configured`. Webhook ganda → `200 Successful` (idempoten).
+
+---
+
+### 4.7 `POST /bus/entries/:id/scan` — Scan token (entry tertentu)
+
+**Auth:** JWT/API key.
+
+```http
+POST /bus/entries/1/scan
+X-API-Key: 12345
+Content-Type: application/json
+
+{"token":"c2ea43b909510a1c57d6b29136006659"}
+```
+
+Response 200:
+
+```json
+{"success":true,"data":{"entry_id":1,"nopol":"B 1234 ABC","status":"masuk","status_bayar":"lunas","izin_masuk":true,"gate_result":"HTTP 200: OK"}}
+```
+
+`gate_result` adalah hasil perintah buka palang. Token **selalu valid** (tidak kedaluwarsa). Error `403` bila token tidak cocok.
+
+---
+
+### 4.8 `POST /bus/gate/scan` — Scan token-only (dipanggil mainless)
+
+**Auth:** JWT/API key. Body `{"token":"<hex32>"}`. Respons sama seperti 4.7. Error `400` bila token kosong, `403` bila tidak ditemukan.
+
+---
+
+### 4.9 `POST /bus/entries/:id/exit` — Catat keluar
+
+**Auth:** JWT/API key. Tanpa body.
+
+```json
+{"success":true,"data":{"entry_id":1,"nopol":"B 1234 ABC","jam_keluar":"2026-11-27T10:00:00+07:00","status":"keluar","biaya_tambahan":0}}
+```
+
+Hanya mengisi `jam_keluar` + `status=keluar`; **tidak ada pemotongan biaya**. Error `409` bila sudah keluar.
+
+---
+
+### 4.10 Endpoint monitoring & config
+
+| Endpoint | Auth | Query/Param | Respons singkat |
+|---|---|---|---|
+| `GET /bus/entries` | JWT | `nopol` (LIKE), `status`, `status_bayar`, `limit` (1–200, default 20) | Array entry terbaru |
+| `GET /bus/entries/:id` | JWT | `id` | `{entry, payments}` |
+| `GET /bus/entries/:id/photos/:kind` | JWT | `kind` = `anpr`\|`body` | Bytes gambar (`Cache-Control: private`) |
+| `GET /bus/payments` | JWT | `id_entry` | Array payment (maks 100) |
+| `GET /bus/status/:nopol` | JWT | nopol (encode spasi `%20`) | Entry terakhir + jam/status |
+| `GET /bus/gate/:id/events` | JWT | `id` = entry id | Riwayat event gate |
+| `GET /bus/config` | JWT | — | Array `{key_configs,value_configs}` |
+| `POST /bus/config` | JWT | body `{key_configs,value_configs}` | Upsert config by key |
+| `POST /bus/camera/capture` | JWT | — | `{ai_nopol,nopol_photo,bus_photo,anpr_error,body_error}` |
+| `GET /bus/receipt/:id` | Public | `?autoprint=1` | HTML struk 88mm |
+
+Contoh:
+
+```bash
+curl -s 'http://localhost:3082/bus/entries?nopol=B%201234&limit=10' -H 'X-API-Key: 12345'
+curl -s 'http://localhost:3082/bus/status/B%201234%20ABC' -H 'X-API-Key: 12345'
+curl -s 'http://localhost:3082/bus/entries/1/photos/anpr' -H 'X-API-Key: 12345' -o anpr.jpg
+curl -s -X POST http://localhost:3082/bus/camera/capture -H 'X-API-Key: 12345'
+```
+
+---
+
+## 5. Alur penggunaan
+
+### 5.1 Entry dengan bayar tunai
+
+1. `POST /bus/entries/start` → simpan `entry_id`, `token_qr`, `butuh_bayar=true`.
+2. Tampilkan struk (Section 10) → petugas terima uang.
+3. `POST /bus/entries/:id/pay/cash` → `lunas`.
+4. Petugas scan token → `POST /bus/gate/scan` → palang buka.
+5. Saat keluar → `POST /bus/entries/:id/exit`.
+
+### 5.2 Entry dengan QRIS AINO
+
+1. `POST /bus/entries/start`.
+2. `POST /bus/entries/:id/pay/qris` → `qr_string` ditampilkan/dicetak untuk discan tamu.
+3. AINO kirim Finish Notify ke `POST /bus/webhooks/aino` → `lunas`.
+4. (Opsional) `POST /bus/entries/:id/pay/query` untuk cek manual.
+5. Cetak struk, scan token → gate buka, exit seperti biasa.
+
+### 5.3 Entry dengan kartu emoney AIONO
+
+1. `POST /bus/entries/start`.
+2. Device mainless membaca kartu; setelah sukses mengirim `POST /bus/webhooks/payment` dengan `method:"emoney"`, `card_no`, `amount`, `status:"paid"`.
+3. Server mencatat `lunas`, menyimpan nomor kartu & `raw_callback`.
+4. Cetak struk, scan token → gate buka.
+
+### 5.4 Entry gratis (masih dalam 24 jam)
+
+- `POST /bus/entries/start` mengembalikan `status_bayar:"gratis_24j"`, `butuh_bayar:false`, `sisa_24j_menit` > 0.
+- **Tetap** dibuat entry + token + struk 88mm.
+- Tidak perlu memanggil endpoint bayar; langsung scan token → gate buka.
+
+### 5.5 Nopol tidak ditemukan di `tbl_bus`
+
+- Entry tetap dibuat dengan `terdaftar:false`, `keterangan:"tidak terdaftar"`, `asal/tujuan` kosong.
+- Petugas memastikan nopol (boleh hasil ANPR salah) sudah dikoreksi lewat field `nopol` saat entry.
+- Alur pembayaran & gate sama.
+
+---
+
+## 6. Aturan retribusi 24 jam
+
+Diambil dari `bus_configs.mode_24j` (default `rolling`). Semua waktu WIB.
+
+| Mode | Aturan |
+|---|---|
+| `rolling` | Jika ada entry terakhir dengan `status_bayar` `lunas`/`gratis_24j` untuk nopol yang sama dalam **24 jam sejak `jam_masuk`** → gratis. `sisa_24j_menit` dikembalikan. |
+| `calendar` | Jika ada entry lunas pada **hari kalender WIB yang sama** → gratis (`sisa_24j_menit = 0`). |
+| `setiap_masuk` | Setiap kedatangan selalu `belum_bayar`, abaikan riwayat. |
+
+Entry yang masih `pending`/`batal` **tidak** dihitung sebagai pembayaran. Tarif diambil dari `bus_configs.tarif` (default 10000).
+
+Bila mode tidak dikenal, server memperlakukan sebagai `rolling`.
+
+---
+
+## 7. Integrasi kamera Hikvision (ANPR)
+
+Server yang memanggil kamera saat gate trigger; operator mengisi IP/user/pass manual lewat `POST /bus/config`.
+
+| Key | Fungsi |
+|---|---|
+| `hikvision_anpr_url` | Endpoint ANPR. Response JSON dibaca berurutan dari key: `ai_nopol`, `plateNo`, `licensePlate`, `nopol`, `plate_number` |
+| `hikvision_anpr_user` / `hikvision_anpr_pass` | Basic auth |
+| `hikvision_anpr_photo_url` | Snapshot foto plat |
+| `hikvision_body_photo_url` / `hikvision_body_user` / `hikvision_body_pass` | Kamera body bus |
+
+> Jika response ANPR bukan JSON atau key tidak ada, `ai_nopol` kosong → petugas dapat mengisi manual lewat field `nopol`.
+
+Foto disimpan di `$UPLOAD_DIR/bus/anpr` dan `$UPLOAD_DIR/bus/body` dengan nama `<unix>_<rand8>.<ext>` (ekstensi dari `http.DetectContentType`: jpg/png/webp). Foto bisa diakses hanya lewat `GET /bus/entries/:id/photos/:kind` (JWT) — **jangan** dijadikan `<img src>` langsung; gunakan fetch-blob.
+
+Uji kamera tanpa entry:
+
+```bash
+curl -s -X POST http://localhost:3082/bus/camera/capture -H 'X-API-Key: 12345'
+# {"success":true,"data":{"ai_nopol":"B1234ABC","nopol_photo":"...","bus_photo":"...","anpr_error":"","body_error":""}}
+```
+
+---
+
+## 8. Integrasi gate / mainless
+
+Payload masih **placeholder fleksibel** — field tambahan diterima dan disimpan di `bus_payments.raw_callback`. Sesuaikan setelah sample JSON asli tersedia.
+
+### 8.1 Trigger kedatangan
 
 ```json
 {"event":"bus_arrival","nopol":"B 1234 ABC","device_id":"GATE-1","timestamp":"2026-11-27T08:00:00+07:00"}
 ```
+
+Diteruskan sebagai `POST /bus/entries/start`.
+
+### 8.2 Push pembayaran sukses
+
 ```json
 {"event":"payment_success","entry_id":1,"method":"emoney","amount":"10000","card_no":"EMONY-1","status":"paid","paid_at":"2026-11-27T08:01:00+07:00"}
 ```
 
-Perintah buka: `POST gate_open_url`, header `Authorization: Bearer <gate_token>`, body `{"token":"...","entry_id":1,"action":"open"}`. Hasil command disimpan di `bus_gate_events.hasil`.
+Diteruskan ke `POST /bus/webhooks/payment` (boleh tanpa auth).
 
-## 7. Konfigurasi (`POST /bus/config`)
+### 8.3 Perintah buka palang
 
-```json
-{"key_configs":"tarif","value_configs":"10000"}
-{"key_configs":"mode_24j","value_configs":"rolling"}
+Server mengirim:
+
+```http
+POST <gate_open_url>
+Authorization: Bearer <gate_token>
+Content-Type: application/json
+
+{"token":"<hex32>","entry_id":1,"action":"open"}
 ```
 
-Key lain: `payment_gateway` (default `aino`), `aino_merchant_code`, `aino_secret_key`, `aino_env`, `aino_api_url`, `payment_gateway_callback_url`, `gate_open_url`, `gate_token`, `mainless_webhook_secret`, key kamera (§5). Semua tarif/timezone **WIB (UTC+7)**.
+Hasil command (status HTTP + body) disimpan di `bus_gate_events.hasil` dan dikembalikan di `gate_result`. Bila `gate_open_url` kosong, `gate_result = "gate_open_url belum dikonfigurasi"`.
 
-## 8. Endpoint
+---
 
-Public (tanpa auth): `POST /bus/webhooks/payment`, `POST /bus/webhooks/aino`, `GET /bus/receipt/:id?autoprint=1` (HTML 88mm).
+## 9. Pembayaran & webhook
 
-Protected (`auth.AuthMiddleware()` — JWT/Basic/API key):
-
-| Method | Path | Keterangan |
+| Metode | Cara | Status akhir |
 |---|---|---|
-| POST | `/bus/entries/start` | Entry baru + snap kamera + keputusan 24 jam |
-| POST | `/bus/entries/:id/scan` | Verifikasi token + perintah buka gate |
-| POST | `/bus/gate/scan` | Verifikasi token-only (dipanggil mainless) |
-| POST | `/bus/entries/:id/exit` | Catat jam keluar |
-| POST | `/bus/entries/:id/pay/cash` | Konfirmasi tunai |
-| POST | `/bus/entries/:id/pay/qris` | Charge AINO |
-| POST | `/bus/entries/:id/pay/query` | Inquiry AINO |
-| GET | `/bus/entries` | List (`nopol`, `status`, `status_bayar`, `limit`) |
-| GET | `/bus/entries/:id` | Detail + payments |
-| GET | `/bus/entries/:id/photos/:kind` | Foto `anpr`/`body` (JWT, fetch-blob) |
-| GET | `/bus/payments` | List pembayaran |
-| GET | `/bus/status/:nopol` | Status entry terakhir |
-| GET | `/bus/gate/:id/events` | Log gate |
-| GET/POST | `/bus/config` | Config bus (upsert by key) |
-| POST | `/bus/camera/capture` | Uji kamera ANPR + foto |
+| Tunai | Petugas panggil `/pay/cash` | `lunas` |
+| Emoney AIONO | Device mainless push `/webhooks/payment` dengan `method:"emoney"` | `lunas`, `nomor_kartu` tersimpan |
+| QRIS AINO (server charge) | `/pay/qris` → tamu scan `qr_string` → AINO Finish Notify `/webhooks/aino` | `lunas` |
+| QRIS AINO (mainless tap) | Device tap QRIS → push `/webhooks/payment` dengan `method:"qris"` | `lunas` |
+| Cek manual | `/pay/query` → AINO inquiry | `paid` → lunas |
 
-## 9. Struk 88mm
+- Gateway: `payment_gateway` (default `aino`), kredensial `aino_*` di `bus_configs`.
+- `payment_gateway_callback_url` wajib HTTPS (maks 100 karakter) dan dikirim ke AINO sebagai `callback`.
+- Webhook AINO **tanpa signature** — validasi oleh `orderId` + `amount`.
+- Webhook ganda aman (idempoten).
+- AINO merchant `QRS1510`: QRIS berhasil di dev/staging; production menolak (`Payment Channel in merchant not found`) sampai channel production tersedia.
 
-Header:
+---
+
+## 10. Struk 88mm & QR token
+
+Endpoint: `GET /bus/receipt/:id?autoprint=1` (public). Ukuran kertas `@page { size: 88mm auto; margin: 0 }`.
+
+Header wajib:
+
 ```
 DISHUB PROVINSI DKI JAKARTA
 TERMINAL TERPADU PULOGEBANG
 Bukti Pembayaran Retribusi Bus
 ```
-Isi: No. Entry · Nopol + status terdaftar · Asal → Tujuan · Jam masuk (WIB) · Metode · Total retribusi · **QR token** (qrcodejs CDN, fallback teks token bila CDN tidak tersedia). `?autoprint=1` → `window.print()`.
 
-## 10. Testing
+Field:
+
+| Field | Sumber |
+|---|---|
+| No. Entry | `bus_entries.id` |
+| Nopol | `bus_entries.nopol` |
+| Status | `lunas` → "LUNAS"; `gratis_24j` → "GRATIS (masih 24 jam)"; lain → "BELUM BAYAR" |
+| Terdaftar | `Ya` / `Tidak (<keterangan>)` |
+| Rute | `asal → tujuan` (dari snapshot trayek) |
+| Jam masuk | `jam_masuk` WIB |
+| Metode | `metode_bayar` / payment terakhir |
+| Total retribusi | `bus_payments.nominal` atau config `tarif` |
+| QR token | `bus_entries.token_qr` — dirender via `qrcodejs` CDN; bila CDN gagal, token tetap tampil sebagai teks |
+
+`?autoprint=1` memanggil `window.print()`. Struk dicetak **setelah bayar**, dan juga saat entry gratis 24 jam.
+
+QR token adalah **token unik internal** (hex 32), **selalu valid**, dipakai petugas/mainless untuk scan gate dan exit. Bukan QRIS.
+
+---
+
+## 11. Tabel konfigurasi (`bus_configs`)
+
+Semua diubah lewat `POST /bus/config` `{key_configs, value_configs}` (upsert). Dibaca ulang setiap request (tanpa restart).
+
+| Key | Default | Keterangan |
+|---|---|---|
+| `tarif` | `10000` | Tarif retribusi (rupiah) |
+| `mode_24j` | `rolling` | `rolling` / `calendar` / `setiap_masuk` |
+| `payment_gateway` | `aino` | Provider QRIS |
+| `aino_merchant_code` | — | Basic auth AINO |
+| `aino_secret_key` | — | Basic auth AINO |
+| `aino_env` | — | `development`/`staging`/`production` |
+| `aino_api_url` | — | Override base URL (mock/test) |
+| `payment_gateway_callback_url` | — | HTTPS, maks 100 char |
+| `gate_open_url` | — | URL command buka palang |
+| `gate_token` | — | Bearer token gate |
+| `hikvision_anpr_url` | — | Endpoint ANPR |
+| `hikvision_anpr_user` / `hikvision_anpr_pass` | — | Basic auth ANPR |
+| `hikvision_anpr_photo_url` | — | Snapshot foto plat |
+| `hikvision_body_photo_url` | — | Snapshot foto body |
+| `hikvision_body_user` / `hikvision_body_pass` | — | Basic auth kamera body |
+
+Contoh mengubah mode:
 
 ```bash
-bash scripts/testing/reset.sh
-PORT=3082 ... BUS_DSN=.../ttpg_bus_masuk go run main.go
-BASE=http://127.0.0.1:3082 bash scripts/testing/test_bus_masuk.sh
+curl -s -X POST http://localhost:3082/bus/config \
+  -H 'X-API-Key: 12345' -H 'Content-Type: application/json' \
+  -d '{"key_configs":"mode_24j","value_configs":"calendar"}'
 ```
 
-37 assert: entry terdaftar/tidak terdaftar, tiga mode 24 jam, bayar tunai, push emoney, inquiry, scan gate valid/salah, exit, struk 88mm, dll.
+---
 
-## 11. Catatan
+## 12. Kode error
 
-- File bus lama (`internal/handler/bus_*.go`, migration `021`–`023`) **tidak dipakai** (dead code, hardcode Rp10.000/Midtrans, FK salah).
-- Merchant AINO `QRS1510` saat ini hanya berfungsi di dev/staging; production menolak (`Payment Channel in merchant not found`) sampai kredensial/channel production tersedia.
+| HTTP | `errors[].code` / pesan | Arti |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` / "id tidak valid" | Parameter tidak valid |
+| 400 | "nopol atau ai_nopol wajib diisi" | Entry tanpa nopol & ANPR kosong |
+| 400 | `QUERY_UNSUPPORTED` | Provider tidak punya inquiry |
+| 401 | unauthorized | Auth gagal/token kedaluwarsa |
+| 403 | "QR token tidak valid" | Token tidak cocok |
+| 403 | aturan `api_url` | Skema/akses tidak diizinkan |
+| 404 | "Entry tidak ditemukan" | ID entry tidak ada |
+| 404 | "Payment gateway belum dikonfigurasi" | Gateway belum dikonfigurasi |
+| 409 | `PAYMENT_PAID`/"Entry sudah lunas/gratis" | Bayar ulang |
+| 409 | "Bus sudah tercatat keluar" | Exit ganda |
+| 409 | `NO_GATEWAY_ORDER` | Belum ada tagihan untuk inquiry |
+| 502 | `GATEWAY_ERROR` | AINO/gagal charge/inquiry |
+| 503 | "Database bus masuk belum tersedia" | `BUS_DSN` gagal konek |
+
+Webhook AINO selalu **HTTP 200** dengan `responseCode` `200`/`400` (lihat §4.6).
+
+---
+
+## 13. Contoh cURL end-to-end
+
+```bash
+BASE=http://localhost:3082
+KEY=12345
+H="-H X-API-Key:$KEY"
+
+# 1. Config awal
+curl -s -X POST $BASE/bus/config $H -H 'Content-Type: application/json' -d '{"key_configs":"tarif","value_configs":"10000"}'
+curl -s -X POST $BASE/bus/config $H -H 'Content-Type: application/json' -d '{"key_configs":"mode_24j","value_configs":"rolling"}'
+
+# 2. Entry
+ENTRY=$(curl -s -X POST $BASE/bus/entries/start $H -H 'Content-Type: application/json' \
+  -d '{"nopol":"B 1234 ABC","petugas":"loket-1"}')
+echo "$ENTRY"
+ID=$(echo "$ENTRY" | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["entry_id"])')
+TOKEN=$(echo "$ENTRY" | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token_qr"])')
+
+# 3. Bayar tunai
+curl -s -X POST $BASE/bus/entries/$ID/pay/cash $H
+
+# 4. Cetak struk
+curl -s "$BASE/bus/receipt/$ID?autoprint=1" -o struk.html
+
+# 5. Scan gate
+curl -s -X POST $BASE/bus/gate/scan $H -H 'Content-Type: application/json' -d "{\"token\":\"$TOKEN\"}"
+
+# 6. Keluar
+curl -s -X POST $BASE/bus/entries/$ID/exit $H
+
+# 7. Monitoring
+curl -s "$BASE/bus/status/B%201234%20ABC" $H
+curl -s "$BASE/bus/gate/$ID/events" $H
+```
+
+---
+
+## 14. Testing
+
+```bash
+cd scripts/testing
+./reset.sh
+# jalankan server kedua di :3082 dengan BUS_DSN lokal (lihat §2.1)
+BASE=http://127.0.0.1:3082 ./test_bus_masuk.sh
+# ekspektasi: PASS=37 FAIL=0
+```
+
+Yang diuji: entry terdaftar/tidak terdaftar, snapshot asal/tujuan, bayar tunai, push emoney, inquiry, scan gate valid/salah, exit, tiga mode 24 jam, status/payments/log gate, struk 88mm.
+
+Jangan jalankan test terhadap DB produksi (`192.168.1.3`).
+
+---
+
+## 15. Troubleshooting
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Endpoint bus balas 503 | `BUS_DSN` gagal konek | Perbaiki DSN / pastikan DB `ttpg_bus_masuk` ada |
+| `terdaftar:false` pada nopol valid | Nopol di `tbl_bus` beda format (spasi/kasus) | Samakan format; server sudah uppercase |
+| `ai_nopol` kosong | `hikvision_anpr_url` kosong/response bukan JSON | Isi config; cek `POST /bus/camera/capture` |
+| Foto tidak muncul | Config URL snapshot kosong | Isi `hikvision_*_photo_url`; cek `anpr_error`/`body_error` |
+| Gate tidak buka | `gate_open_url`/`gate_token` kosong | Isi config; lihat `gate_result` & `/bus/gate/:id/events` |
+| QRIS `502 Invalid Merchant` | Kredensial/channel AINO production | Pakai dev/staging atau minta provisioning production |
+| Webhook AINO `Amount Mismatch` | `amount` ≠ `bus_payments.nominal` | Samakan nominal transaksi |
+| Entry gratis padahal harus bayar | Mode `calendar`/`rolling` | Set `mode_24j=setiap_masuk` |
+| Struk QR kosong | CDN `qrcodejs` terblokir | Token tetap tampil sebagai teks; izinkan CDN atau self-host |
+
+---
+
+## 16. Catatan produksi
+
+- DB produksi `ttpg_bus_masuk` sudah dibuat; tabel dibuat via AutoMigrate; config awal (`tarif=10000`, `mode_24j=rolling`, `payment_gateway=aino`, kredensial AINO, callback `/bus/webhooks/aino`) sudah di-seed.
+- Kredensial AINO `QRS1510` saat ini **hanya berfungsi di dev/staging**; production menolak sampai channel/credentials production disediakan.
+- Payload mainless/gate masih placeholder — sesuaikan dengan JSON asli begitu tersedia; field tambahan otomatis masuk `raw_callback`.
+- File bus lama (`internal/handler/bus_entry.go` dll + migration `021`–`023`) **tidak dipakai** (dead code, hardcode Rp10.000/Midtrans, FK salah).
+- Roadmap & status fitur: [`docs/roadmap.md`](roadmap.md). Dokumentasi API umum: [`docs/api.md`](api.md).

@@ -43,7 +43,7 @@ internal/
   config/ (config.go)           # BUS_DSN → BusDSN; db.BusDB (*gorm.DB) di db/db.go; AutoMigrate di main.go
   payment/                     # Gateway interface + registry pluggable; midtrans.go (POST /v2/charge + SHA512 verify), xendit.go (POST /qr_codes + Basic auth + header api-version 2022-07-31 + verifikasi X-Callback-Token), aino.go (POST /payment/v1/request QRIS/VA + POST /payment/v1/inquiry + Basic merchant_code:secret_key)
                              # (ws.go: hub WebSocket + broadcast event kamar/tamu)
-  docs/                      # api.html (docs interaktif /docs, di-embed via docs.go) + api-penginapan.md (spec ringkas frontend penginapan) + aino-integration.md (spec & alur AINO QRIS/VA) + bus-masuk.md (spec bus masuk: entry/24jam/gate/ANPR/struk) + roadmap.md (status & rencana)
+  docs/                      # api.html (docs interaktif /docs, di-embed via docs.go) + api-penginapan.md (spec ringkas frontend penginapan) + aino-integration.md (spec & alur AINO QRIS/VA) + bus-masuk.md (panduan lengkap API bus masuk: setup/auth/endpoint/alur 24jam/gate/ANPR/struk/error) + roadmap.md (status & rencana)
   activity/                  # activity.html + activity.go (halaman UI /activity: riwayat log request user)
   login/                     # (legacy) login.html + login.go — route GET /login DIHAPUS; login admin kini di /admin/login
   admin/                     # admin.html + login.html + admin.go (console /admin & /admin/*; GET /admin redirect ke /admin/login tanpa sesi; login username/password → set cookie ttpg_token; header user dropdown, sidebar navy grup Utama/Application/Sistem; Vending & Digital Signage bertab Config/Screensaver/Media)
