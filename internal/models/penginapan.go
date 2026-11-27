@@ -112,7 +112,7 @@ type Payment struct {
 	PaymentType        *string         `gorm:"column:payment_type;size:20" json:"payment_type"`
 	VANumber           *string         `gorm:"column:va_number;size:64" json:"va_number"`
 	VABank             *string         `gorm:"column:va_bank;size:20" json:"va_bank"`
-	QRString           *string         `gorm:"column:qr_string;size:1000" json:"qr_string"`
+	QRString           *string         `gorm:"column:qr_string;size:4096" json:"qr_string"`
 	InvoiceURL         *string         `gorm:"column:invoice_url;size:500" json:"invoice_url"`
 	SnapToken          *string         `gorm:"column:snap_token;size:255" json:"snap_token"`
 	GatewayStatus      *string         `gorm:"column:gateway_status;size:30" json:"gateway_status"`

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -84,7 +85,7 @@ func (g *Aino) doJSON(path string, payload any) (int, []byte, error) {
 	httpReq.Header.Set("Accept", "application/json")
 	httpReq.Header.Set("Authorization", g.authHeader())
 
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(httpReq)
+	resp, err := (&http.Client{Timeout: 8 * time.Second}).Do(httpReq)
 	if err != nil {
 		return 0, nil, fmt.Errorf("aino tidak terjangkau: %w", err)
 	}
@@ -102,13 +103,33 @@ func ainoAmountValue(raw json.RawMessage) int {
 	return 0
 }
 
+func ainoAmountFromRaw(raw json.RawMessage) int {
+	if strings.HasPrefix(strings.TrimSpace(string(raw)), "{") {
+		var obj struct {
+			Value json.RawMessage `json:"value"`
+		}
+		if err := json.Unmarshal(raw, &obj); err == nil && len(obj.Value) > 0 {
+			return ainoAmountValue(obj.Value)
+		}
+		return 0
+	}
+	return ainoAmountValue(raw)
+}
+
 func (g *Aino) Charge(req ChargeRequest) (*ChargeResult, error) {
 	ptype, err := ainoPaymentType(req.Type, req.Bank)
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(g.settings.CallbackURL) == "" {
+	callback := strings.TrimSpace(g.settings.CallbackURL)
+	if callback == "" {
 		return nil, fmt.Errorf("aino: callback URL wajib dikonfigurasi (key_configs payment_gateway_callback_url)")
+	}
+	if len(callback) > 100 {
+		return nil, fmt.Errorf("aino: callback URL maksimal 100 karakter")
+	}
+	if u, err := url.Parse(callback); err != nil || u.Scheme != "https" || u.Host == "" {
+		return nil, fmt.Errorf("aino: callback URL wajib HTTPS yang valid")
 	}
 	payload := map[string]any{
 		"payment_type": ptype,
@@ -116,7 +137,7 @@ func (g *Aino) Charge(req ChargeRequest) (*ChargeResult, error) {
 			"order_id":     req.ExternalID,
 			"gross_amount": req.Amount,
 		},
-		"callback": g.settings.CallbackURL,
+		"callback": callback,
 	}
 
 	status, raw, err := g.doJSON("/payment/v1/request", payload)
@@ -212,12 +233,15 @@ func (g *Aino) Query(req QueryRequest) (*QueryResult, error) {
 		PartnerReferenceNum string          `json:"partnerReferenceNumber"`
 		Amount              json.RawMessage `json:"amount"`
 		TransactionStatus   string          `json:"transactionStatusDesc"`
+		LatestStatus        string          `json:"latestTransactionStatus"`
+		StatusCode          string          `json:"statusCode"`
+		StatusLabel         string          `json:"statusLabel"`
 		PaidTime            string          `json:"paidTime"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, fmt.Errorf("respons aino tidak valid: %w", err)
 	}
-	if status != http.StatusOK || out.ResponseCode != ainoCodeQuerySuccess {
+	if status != http.StatusOK || (out.ResponseCode != ainoCodeQuerySuccess && out.ResponseCode != ainoCodeGenerateSuccess) {
 		msg := strings.TrimSpace(out.ResponseMessage)
 		if msg == "" {
 			msg = strings.TrimSpace(string(raw))
@@ -237,10 +261,31 @@ func (g *Aino) Query(req QueryRequest) (*QueryResult, error) {
 		partner = req.ExternalID
 	}
 
+	rawStatus := out.TransactionStatus
+	if rawStatus == "" {
+		rawStatus = out.LatestStatus
+	}
+	if rawStatus == "" {
+		rawStatus = out.StatusLabel
+	}
+	if rawStatus == "" {
+		rawStatus = out.StatusCode
+	}
+	mapped := ainoMapStatus(out.TransactionStatus)
+	if mapped == "" {
+		mapped = ainoMapStatus(out.LatestStatus)
+	}
+	if mapped == "" {
+		mapped = ainoStatusCodeStatus(out.StatusCode, out.StatusLabel)
+	}
+	if mapped == "" {
+		mapped = ainoMapStatus(rawStatus)
+	}
+
 	res := &QueryResult{
-		RawStatus:   out.TransactionStatus,
-		Status:      ainoMapStatus(out.TransactionStatus),
-		Amount:      ainoAmountValue(out.Amount),
+		RawStatus:   rawStatus,
+		Status:      mapped,
+		Amount:      ainoAmountFromRaw(out.Amount),
 		ReferenceNo: ref,
 	}
 	if res.Status == "" {

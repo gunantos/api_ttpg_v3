@@ -722,7 +722,7 @@ Response QRIS:
 
 Response VA: `payment_type":"va_bca"`, `va_number":"8808..."`, `va_bank":"bca"` (tanpa `qr_string`).
 
-- `callback` dikirim dari config `payment_gateway_callback_url` (wajib).
+- `callback` dikirim dari config `payment_gateway_callback_url` (wajib; HTTPS, maks 100 karakter).
 - Sukses bila `responseCode = 2004700`; selain itu `502 GATEWAY_ERROR`.
 - Idempoten: tagihan `pending` yang belum kedaluwarsa dikembalikan tanpa charge ulang.
 
@@ -732,7 +732,7 @@ Response VA: `payment_type":"va_bca"`, `va_number":"8808..."`, `va_bank":"bca"` 
 POST /penginapan/payments/:id/query   (JWT auth)
 ```
 
-Mengirim `{order_id, reference_no}` ke AINO `/payment/v1/inquiry`, memperbarui `gateway_status` dan (bila `paid`) `status=lunas` + `paid_at`. Mapping: `paid`/`00`/`02` → **lunas**, `pending`/`01` → pending, `fail`/`05`/`07` → failed.
+Mengirim `{order_id, reference_no}` ke AINO `/payment/v1/inquiry`, memperbarui `gateway_status` dan (bila `paid`) `status=lunas` + `paid_at`. Sukses diterima untuk `responseCode` `2005500` maupun `2004700` (varian env dev). Status dibaca dari `transactionStatusDesc`, fallback `statusLabel`/`statusCode`: `paid`/`00`/`02`/`3` → **lunas**, `pending`/`01`/`1` → pending, `fail`/`05`/`07`/`4`,`5` → failed, `expired`/`2` → expired.
 Response: `{payment_id, provider, status, gateway_status, amount, paid_at}`.
 Belum ada tagihan gateway → `409 NO_GATEWAY_ORDER`; provider tanpa inquiry → `400 QUERY_UNSUPPORTED`.
 

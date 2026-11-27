@@ -104,7 +104,7 @@ CREATE TABLE payments (
   user_id INT(11) NULL,
   gateway VARCHAR(20) NULL,
   external_id VARCHAR(100) NULL,
-  qr_string VARCHAR(1000) NULL,
+  qr_string VARCHAR(4096) NULL,
   invoice_url VARCHAR(500) NULL,
   snap_token VARCHAR(255) NULL,
   gateway_status VARCHAR(30) NULL,

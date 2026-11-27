@@ -8,6 +8,7 @@ Kode terkait:
 - `internal/payment/payment.go` — interface `Gateway` / `QueryGateway`
 - `internal/handler/penginapan_gateway.go` — handler `pay`, `query`, dan webhook
 - `migrations/mysql/024_upgrade_payments_aino.sql` — kolom tambahan tabel `payments`
+- `migrations/mysql/025_upgrade_payments_qr_string.sql` — perbesar `qr_string` ke 4096
 
 ---
 
@@ -22,7 +23,7 @@ Kode terkait:
 - Semua request: `Content-Type: application/json`, `Accept: application/json`
 - Autentikasi: **Basic Auth**
   `Authorization: Basic Base64(merchant_code:secret_key)`
-- Timeout HTTP client TTPG: **10 detik** per request
+- Timeout HTTP client TTPG: **8 detik** per request
 
 ---
 
@@ -37,7 +38,7 @@ Provider dipilih lewat config DB `ttpg_penginapan.configs` (key → value). Semu
 | `aino_secret_key` | ya | Secret key dari AINO (bagian kanan Basic auth) |
 | `aino_env` | tidak | `development` (default) / `staging` / `production` — memilih base URL bila `aino_api_url` kosong |
 | `aino_api_url` | tidak | Override base URL (mock/test) |
-| `payment_gateway_callback_url` | ya | Dikirim sebagai field `callback`; harus URL HTTPS yang valid |
+| `payment_gateway_callback_url` | ya | Dikirim sebagai field `callback`; wajib URL HTTPS yang valid, maks 100 karakter |
 
 Contoh:
 
@@ -176,7 +177,7 @@ Pemetaan `payment_type`:
 }
 ```
 
-`paymentContent` = QR string (untuk `qr`) **atau** nomor VA (untuk `va_*`).
+`paymentContent` = QR string (untuk `qr`) **atau** nomor VA (untuk `va_*`), maks **4096** karakter.
 
 Response code Generate:
 
@@ -229,7 +230,7 @@ Content-Type: application/json
 }
 ```
 
-Response AINO:
+Response AINO (dua varian yang diterima TTPG):
 
 ```json
 {
@@ -243,21 +244,35 @@ Response AINO:
 }
 ```
 
+```json
+{
+  "responseCode": "2004700",
+  "responseMessage": "Successful",
+  "referenceNumber": "61120260208201224",
+  "partnerReferenceNumber": "TPG-PAY-3-1730000000",
+  "amount": {"value": "1000", "currency": "IDR"},
+  "statusCode": "1",
+  "statusLabel": "pending"
+}
+```
+
 Response code Query:
 
 | responseCode | Arti |
 |---|---|
-| `2005500` | Successful |
+| `2005500` | Successful (format spec) |
+| `2004700` | Successful (varian environment dev) |
 | `4005501` | Invalid Field Format |
 | `4005502` | Invalid Mandatory Field |
 
-Pemetaan status:
+Pemetaan status (dibaca dari `transactionStatusDesc`, lalu `statusLabel`/`statusCode`):
 
-| transactionStatusDesc / kode | Status TTPG |
+| Field / kode | Status TTPG |
 |---|---|
-| `paid` / `00` / `02` | lunas |
-| `pending` / `01` | pending |
-| `fail` / `failed` / `05` / `07` | failed |
+| `paid` / `00` / `02` / statusCode `3` | lunas |
+| `pending` / `01` / statusCode `1` | pending |
+| `fail` / `failed` / `05` / `07` / statusCode `4`,`5` | failed |
+| `expired` / statusCode `2` | expired |
 
 Response TTPG:
 
@@ -370,7 +385,7 @@ Kegagalan:
 | `va_number` | VARCHAR(64) | Nomor VA (khusus VA) |
 | `va_bank` | VARCHAR(20) | Bank VA (`bca`/`bni`/`bri`/`mandiri`) |
 
-Kolom dibuat otomatis oleh AutoMigrate; untuk DB lama jalankan `migrations/mysql/024_upgrade_payments_aino.sql`.
+Kolom dibuat otomatis oleh AutoMigrate; untuk DB lama jalankan `migrations/mysql/024_upgrade_payments_aino.sql` dan `025_upgrade_payments_qr_string.sql`.
 
 ---
 
