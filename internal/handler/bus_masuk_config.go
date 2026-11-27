@@ -2,12 +2,26 @@ package handler
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/andtho89/ttpg/internal/db"
 	"github.com/andtho89/ttpg/internal/models"
 	"github.com/andtho89/ttpg/internal/pkg/response"
 	"github.com/gin-gonic/gin"
 )
+
+func busRedactConfig(key, value string) string {
+	if value == "" {
+		return ""
+	}
+	k := strings.ToLower(key)
+	for _, part := range []string{"secret", "password", "token", "api_key"} {
+		if strings.Contains(k, part) {
+			return "[REDACTED]"
+		}
+	}
+	return value
+}
 
 func BusConfigList(c *gin.Context) {
 	if db.BusDB == nil {
@@ -18,6 +32,9 @@ func BusConfigList(c *gin.Context) {
 	if err := db.BusDB.Order("id_configs asc").Find(&rows).Error; err != nil {
 		response.Error(c, http.StatusInternalServerError, "Gagal mengambil config bus", nil)
 		return
+	}
+	for i := range rows {
+		rows[i].ValueConfigs = busRedactConfig(rows[i].KeyConfigs, rows[i].ValueConfigs)
 	}
 	response.Success(c, http.StatusOK, "Config bus ditemukan", rows, nil)
 }

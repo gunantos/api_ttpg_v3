@@ -526,7 +526,7 @@ GET  /bus/entries/:id/photos/anpr    (JWT, bytes gambar)
 
 ### Config
 
-`POST /bus/config` dengan `{"key_configs":"tarif","value_configs":"10000"}` (upsert). Key penting: `tarif`, `mode_24j`, `payment_gateway`, `aino_*`, `payment_gateway_callback_url`, `gate_open_url`, `gate_token`, `hikvision_anpr_url`, `hikvision_anpr_user`, `hikvision_anpr_pass`, `hikvision_anpr_photo_url`, `hikvision_body_photo_url`, `hikvision_body_user`, `hikvision_body_pass`.
+`POST /bus/config` dengan `{"key_configs":"tarif","value_configs":"10000"}` (upsert). Key penting: `tarif`, `mode_24j`, `payment_gateway`, `aino_*`, `payment_gateway_callback_url`, `gate_open_url`, `gate_token`, `hikvision_anpr_url`, `hikvision_anpr_user`, `hikvision_anpr_pass`, `hikvision_anpr_photo_url`, `hikvision_body_photo_url`, `hikvision_body_user`, `hikvision_body_pass`. `GET /bus/config` merahasiakan nilai key yang mengandung `secret`/`password`/`token`/`api_key` menjadi `[REDACTED]`.
 
 ---
 

@@ -36,7 +36,7 @@ Provider dipilih lewat config DB `ttpg_penginapan.configs` (key → value). Semu
 | `payment_gateway` | ya | Isi `aino` untuk mengaktifkan |
 | `aino_merchant_code` | ya | Merchant code dari AINO (bagian kiri Basic auth) |
 | `aino_secret_key` | ya | Secret key dari AINO (bagian kanan Basic auth) |
-| `aino_env` | tidak | `development` (default) / `staging` / `production` — memilih base URL bila `aino_api_url` kosong |
+| `aino_env` | tidak | `development` (default) / `staging` / `production` — memilih base URL bila `aino_api_url` kosong. Saat ini produksi memakai `development` karena merchant `QRS1510` belum aktif di `apg.ainosi.com` |
 | `aino_api_url` | tidak | Override base URL (mock/test) |
 | `payment_gateway_callback_url` | ya | Dikirim sebagai field `callback`; wajib URL HTTPS yang valid, maks 100 karakter |
 

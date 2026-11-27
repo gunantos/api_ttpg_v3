@@ -377,7 +377,7 @@ Hanya mengisi `jam_keluar` + `status=keluar`; **tidak ada pemotongan biaya**. Er
 | `GET /bus/payments` | JWT | `id_entry` | Array payment (maks 100) |
 | `GET /bus/status/:nopol` | JWT | nopol (encode spasi `%20`) | Entry terakhir + jam/status |
 | `GET /bus/gate/:id/events` | JWT | `id` = entry id | Riwayat event gate |
-| `GET /bus/config` | JWT | — | Array `{key_configs,value_configs}` |
+| `GET /bus/config` | JWT | — | Array `{key_configs,value_configs}` — nilai `aino_secret_key`, `gate_token`, `*_secret` ditampilkan sebagai `[REDACTED]` |
 | `POST /bus/config` | JWT | body `{key_configs,value_configs}` | Upsert config by key |
 | `POST /bus/camera/capture` | JWT | — | `{ai_nopol,nopol_photo,bus_photo,anpr_error,body_error}` |
 | `GET /bus/receipt/:id` | Public | `?autoprint=1` | HTML struk 88mm |
@@ -560,7 +560,7 @@ QR token adalah **token unik internal** (hex 32), **selalu valid**, dipakai petu
 
 ## 11. Tabel konfigurasi (`bus_configs`)
 
-Semua diubah lewat `POST /bus/config` `{key_configs, value_configs}` (upsert). Dibaca ulang setiap request (tanpa restart).
+Semua diubah lewat `POST /bus/config` `{key_configs, value_configs}` (upsert). Dibaca ulang setiap request (tanpa restart). `GET /bus/config` menyembunyikan nilai kunci yang mengandung `secret`/`password`/`token`/`api_key` menjadi `[REDACTED]`.
 
 | Key | Default | Keterangan |
 |---|---|---|
@@ -685,6 +685,8 @@ Jangan jalankan test terhadap DB produksi (`192.168.1.3`).
 
 - DB produksi `ttpg_bus_masuk` sudah dibuat; tabel dibuat via AutoMigrate; config awal (`tarif=10000`, `mode_24j=rolling`, `payment_gateway=aino`, kredensial AINO, callback `/bus/webhooks/aino`) sudah di-seed.
 - Kredensial AINO `QRS1510` saat ini **hanya berfungsi di dev/staging**; production menolak sampai channel/credentials production disediakan.
+- Konfigurasi aktif: `aino_env=development` dan `aino_api_url` kosong → server memakai base URL development `https://svc-core-go-dev.ainosi.com`. Callback tetap `/bus/webhooks/aino` (config `payment_gateway_callback_url`), bukan `/payment/v1/finishNotify` milik service lain.
+- Referensi config service eksternal memakai `HTTPTimeoutSec=8` — sudah sesuai timeout client AINO di `internal/payment/aino.go`. `PollIntervalMs=2000` belum dipakai; pengecekan status tersedia lewat `POST /bus/entries/:id/pay/query`.
 - Payload mainless/gate masih placeholder — sesuaikan dengan JSON asli begitu tersedia; field tambahan otomatis masuk `raw_callback`.
 - File bus lama (`internal/handler/bus_entry.go` dll + migration `021`–`023`) **tidak dipakai** (dead code, hardcode Rp10.000/Midtrans, FK salah).
 - Roadmap & status fitur: [`docs/roadmap.md`](roadmap.md). Dokumentasi API umum: [`docs/api.md`](api.md).
