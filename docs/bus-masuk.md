@@ -73,7 +73,7 @@ Bus datang
 
 | Env | Default | Keterangan |
 |---|---|---|
-| `BUS_DSN` | `api2:…@tcp(192.168.1.3:3306)/ttpg_bus_masuk?parseTime=true` | Database modul bus masuk |
+| `BUS_DSN` | `api2:…@tcp(192.168.110.3:3306)/ttpg_bus_masuk?parseTime=true` | Database modul bus masuk |
 | `UPLOAD_DIR` | `uploads` | Foto disimpan di `$UPLOAD_DIR/bus/anpr` dan `$UPLOAD_DIR/bus/body` |
 | `MAIN_DSN` | …/`ttpg` | Master bus/trayek/tujuan |
 | `USERS_DSN` | …/`ttpg_users` | Auth |
@@ -661,7 +661,7 @@ BASE=http://127.0.0.1:3082 ./test_bus_masuk.sh
 
 Yang diuji: entry terdaftar/tidak terdaftar, snapshot asal/tujuan, bayar tunai, push emoney, inquiry, scan gate valid/salah, exit, tiga mode 24 jam, status/payments/log gate, struk 88mm.
 
-Jangan jalankan test terhadap DB produksi (`192.168.1.3`).
+Jangan jalankan test terhadap DB produksi (`192.168.110.3`).
 
 ---
 

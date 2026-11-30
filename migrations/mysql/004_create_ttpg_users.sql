@@ -1,4 +1,4 @@
--- 004: skema ttpg_users (auth produksi) — disalin dari 192.168.1.3/ttpg_users (lihat docs/api.md).
+-- 004: skema ttpg_users (auth produksi) — disalin dari 192.168.110.3/ttpg_users (lihat docs/api.md).
 -- Lokal: dimuat reset.sh. Produksi: tabel sudah ada, TIDAK dijalankan di sana.
 CREATE DATABASE IF NOT EXISTS `ttpg_users` DEFAULT CHARACTER SET latin1;
 USE `ttpg_users`;

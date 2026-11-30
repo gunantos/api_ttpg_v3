@@ -78,6 +78,9 @@ func RegisterRoutes(r *gin.Engine, mainDB *gorm.DB, mongoClient *mongo.Client) {
 	apiKeyAuth.GET("/bus/status/:nopol", handler.BusStatusByNopol)
 	apiKeyAuth.POST("/bus/camera/capture", handler.BusCameraCapture)
 
+	apiKeyAuth.GET("/pusdatin/kedatangan", handler.PusdatinKedatangan)
+	apiKeyAuth.GET("/pusdatin/keberangkatan", handler.PusdatinKeberangkatan)
+
 	r.POST("/auth", func(c *gin.Context) {
 		var req struct {
 			Username string `json:"username" binding:"required"`

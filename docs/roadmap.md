@@ -9,6 +9,7 @@ Status per 2026-11-27. Fitur yang sudah ada di `README.md` & `docs/api.md`; doku
 - Penginapan: kamar/tamu/payment, QRIS statis & gateway Midtrans/Xendit/AINO (QRIS/VA, inquiry, Finish Notify), struk 78mm, hold cash otomatis, WebSocket.
 - Vending & digital signage: config bundle, heartbeat, media/screensaver, device monitoring.
 - **Bus masuk terminal** (`ttpg_bus_masuk`): entry + snapshot `tbl_bus`/trayek/tujuan, 3 mode 24 jam (WIB), bayar tunai/emoney AINO/QRIS AINO, foto ANPR + body (Hikvision ISAPI configurable), QR token internal, perintah buka gate, exit tanpa biaya, struk 88mm. Smoke test 37 assert (`scripts/testing/test_bus_masuk.sh`).
+- **Pusdatin** (`GET /pusdatin/kedatangan`, `GET /pusdatin/keberangkatan`): API dengan key khusus user `pusdatin`, filter tanggal/PO/trayek/nopol + pagination, join trayek/tujuan/PO/bus, index produksi via migration `027`. Smoke test 34 assert (`scripts/testing/test_pusdatin.sh`).
 
 ## Dalam pengerjaan / menunggu input
 

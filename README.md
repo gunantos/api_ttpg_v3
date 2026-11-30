@@ -12,6 +12,7 @@ API Go (Gin) untuk gate, boardingpass, checkin mandiri, master tujuan/PO, manaje
 - **Penginapan** (`/penginapan/*`): master lokasi/kamar/layout, check-in multi-tamu, pembayaran (1 payment → banyak tamu, alokasi per tamu), pindah kamar, check-out, history, **struk pembayaran** (`GET /penginapan/payments/:id/receipt`, public, HTML 78mm + `?autoprint=1`), **QRIS** (`GET /penginapan/qris` dari config `qris_payload`), **payment gateway Midtrans, Xendit & AINO** (provider dipilih via config DB `payment_gateway`; `POST /penginapan/payments/:id/pay` + webhook public; Midtrans via `/v2/charge`, Xendit via `/qr_codes`, **AINO via `/payment/v1/request` — QRIS MPM + VA (`va_bca/bni/bri/mandiri`) + Finish Notify (`POST /penginapan/webhooks/aino`)**, plus **`POST /penginapan/payments/:id/query`** untuk inquiry status AINO `/payment/v1/inquiry`; auth & signature diverifikasi live terhadap sandbox), **field turunan `available`** di semua response kamar (`true` bila kamar kosong — kemudahan client cek ketersediaan), **foto KTP per tamu** (`POST/GET/DELETE /penginapan/guests/:id/ktp`, multipart ≤5MB JPG/PNG/WebP, disimpan di `$UPLOAD_DIR/ktp`), **foto KTP/tiket opsional pada boardingpass** (`POST/GET/DELETE /boardingpass/:id/ktp` dan `/boardingpass/:id/tiket`, multipart ≤5MB JPG/PNG/WebP, disimpan di `$UPLOAD_DIR/boardingpass/{ktp|tiket}`) — `POST /boardingpass` juga menerima multipart dengan field data + file opsional (`ktp`/`ktp_file`, `tiket`/`ticket`/`file`) untuk upload langsung saat create, **hold pembayaran cash** (config DB `payment_hold_minutes`, default 15 menit → payment `pending` cash otomatis batal + tamu belum lunas di-check-out otomatis → kamar `available`) — DB khusus `ttpg_penginapan` (GORM, AutoMigrate)
 - **Bus masuk terminal** (`/bus/*`, DB `ttpg_bus_masuk`): entry bus + **foto ANPR (nopol) & body bus** dari kamera Hikvision (ISAPI, IP/user/pass lewat config), `ai_nopol` + fallback input petugas (nopol tak terdaftar tetap dicatat dengan keterangan), aturan retribusi **24 jam** (rolling / per hari kalender / setiap kali masuk, WIB), bayar **tunai / kartu emoney AIONO / QRIS AINO**, **struk 88mm** berisi bukti bayar + **QR token unik internal** untuk scan petugas, scan token → server perintahkan **buka palang**, keluar cukup tap/scan (tanpa biaya). Data bus/trayek/tujuan dibaca dari `ttpg.tbl_bus`, `terminal_trayek_main`, `tbl_tujuan`. `GET /bus/config` merahasiakan kredensial (`secret`/`token`/`password`/`api_key` → `[REDACTED]`). Detail: [`docs/bus-masuk.md`](docs/bus-masuk.md)
 - **WebSocket** (`GET /ws?token=<JWT>`): push real-time perubahan kamar (create/update/status/occupancy/delete) dan tamu (checkin/checkout/pindah) ke semua client terautentikasi
+- **Pusdatin** (`GET /pusdatin/kedatangan`, `GET /pusdatin/keberangkatan`): API khusus dengan API key tersendiri (`ttpg_users.user` pusdatin) untuk mengambil data **kedatangan** (`ttpg.terminal_retribusi`) dan **keberangkatan** (`ttpg.terminal_jadwal`) bus, lengkap dengan join `terminal_trayek_main` → `tbl_tujuan` (asal/tujuan), `tbl_po`, dan `tbl_bus` (nopol). Filter `tanggal_from`/`tanggal_to`/`id_po`/`trayek_id`/`nopol` + pagination `page`/`limit`. Detail: [`docs/pusdatin.md`](docs/pusdatin.md)
 - **Dokumentasi interaktif** (`GET /docs`, public): halaman HTML dengan parameter, body, contoh respons, dan snippet **cURL / PHP / Python / Node.js / Go** per endpoint — plus fitur "Coba" (request langsung dari browser)
 - **Aktivitas & Log** (`GET /activity`, public): halaman riwayat request per user — status, data terkirim (query + body, rahasia disamarkan), IP, durasi; filter method/path/status/tanggal + paginasi; API `GET /activity/logs` (user biasa hanya melihat lognya sendiri, admin semua). Log lama dihapus otomatis (`LOG_RETENTION_DAYS`, default 30 hari)
 - **Vending / mesin OTOMAT** (`GET /vending/config`, `POST /vending/device/status`, `GET /vending/media`; auth seragam): bundle config per mesin (global + override, **merge di server**), auto-register `status=pending`, heartbeat 30 detik (`last_seen_at`, `extra`), katalog media attract + **admin media CRUD** (`/vending/admin/media`, purpose `media`/`screensaver`, upload file atau unduh **YouTube/URL via yt-dlp**; file publik di `/uploads/vending/`); **screensaver bisa ditarget ke device tertentu atau semua device** (`vending_media_devices`, tanpa assignment = semua) — DB `ttpg` (`devices` untuk vending+signage, `vending_configs`/`vending_media` + playlist/playback, migration `006` + `018` + `019` + `020`)
@@ -96,13 +97,13 @@ Server sudah listen di **semua interface** (`0.0.0.0`), jadi otomatis bisa diaks
 | Env | Default | Keterangan |
 |-----|---------|------------|
 | `PORT` | `3080` | Port server |
-| `AUTH_DSN` | `api2:…@tcp(192.168.1.3:3306)/ttpg_auth?parseTime=true` | DB legacy (users/api_keys — tidak dipakai auth) |
-| `USERS_DSN` | `api2:…@tcp(192.168.1.3:3306)/ttpg_users?parseTime=true` | **DB auth produksi**: `user`, `access`, `api_url`, `logs` |
-| `MAIN_DSN` | `api2:…@tcp(192.168.1.3:3306)/ttpg?parseTime=true` | DB transaksi (terminal_boardingpass, tbl_tujuan, tbl_po) |
-| `PENGINAPAN_DSN` | `api2:…@tcp(192.168.1.3:3306)/ttpg_penginapan?parseTime=true` | DB penginapan (GORM; AutoMigrate saat start) |
-| `BUS_DSN` | `api2:…@tcp(192.168.1.3:3306)/ttpg_bus_masuk?parseTime=true` | DB bus masuk (GORM; AutoMigrate saat start). Bila gagal konek, server tetap jalan dengan log warning dan endpoint bus balas 503 |
+| `AUTH_DSN` | `api2:…@tcp(192.168.110.3:3306)/ttpg_auth?parseTime=true` | DB legacy (users/api_keys — tidak dipakai auth) |
+| `USERS_DSN` | `api2:…@tcp(192.168.110.3:3306)/ttpg_users?parseTime=true` | **DB auth produksi**: `user`, `access`, `api_url`, `logs` |
+| `MAIN_DSN` | `api2:…@tcp(192.168.110.3:3306)/ttpg?parseTime=true` | DB transaksi (terminal_boardingpass, tbl_tujuan, tbl_po) |
+| `PENGINAPAN_DSN` | `api2:…@tcp(192.168.110.3:3306)/ttpg_penginapan?parseTime=true` | DB penginapan (GORM; AutoMigrate saat start) |
+| `BUS_DSN` | `api2:…@tcp(192.168.110.3:3306)/ttpg_bus_masuk?parseTime=true` | DB bus masuk (GORM; AutoMigrate saat start). Bila gagal konek, server tetap jalan dengan log warning dan endpoint bus balas 503 |
 | `UPLOAD_DIR` | `uploads` | Folder upload (foto KTP di `$UPLOAD_DIR/ktp`; foto bus di `$UPLOAD_DIR/bus/{anpr,body}`; relatif terhadap CWD server) |
-| `MONGO_URI` | `mongodb://…@192.168.1.3:27017/?authSource=admin&directConnection=true` | MongoDB |
+| `MONGO_URI` | `mongodb://…@192.168.110.3:27017/?authSource=admin&directConnection=true` | MongoDB |
 | `MONGO_DATABASE` | `ttpg` | Nama database Mongo |
 | `MONGO_BOARDING_COLLECTION` | `boarding` | Koleksi boarding |
 | `MONGO_BOARDINGPASS_COLLECTION` | `boardingpass` | Koleksi boardingpass checkin |
@@ -197,7 +198,7 @@ go vet ./...
 Smoke test end-to-end (Docker MySQL+Mongo lokal, 400 assert) ada di [`scripts/testing/`](scripts/testing/README.md):
 
 ```bash
-cd scripts/testing && ./reset.sh && ./test_api.sh && ./test_env_flags.sh && ./test_penginapan.sh && ./reset.sh && ./test_ws.sh && ./reset.sh && BASE=http://127.0.0.1:3082 ./test_bus_masuk.sh
+cd scripts/testing && ./reset.sh && ./test_api.sh && ./test_env_flags.sh && ./test_penginapan.sh && ./reset.sh && ./test_ws.sh && ./reset.sh && BASE=http://127.0.0.1:3082 ./test_bus_masuk.sh && ./reset.sh && BASE=http://127.0.0.1:3082 ./test_pusdatin.sh
 ```
 
 (Reset di tengah wajib — `test_ws.sh` butuh state bersih; lihat `scripts/testing/README.md`.)
@@ -209,6 +210,7 @@ cd scripts/testing && ./reset.sh && ./test_api.sh && ./test_env_flags.sh && ./te
 - **Panduan payment**: [`docs/payment-tutorial.md`](docs/payment-tutorial.md) — langkah konfigurasi & alur Midtrans/Xendit/AINO
 - **API Penginapan (khusus frontend)**: [`docs/api-penginapan.md`](docs/api-penginapan.md) — ringkas, contoh request/response, aturan & jebakan; dikirim ke agent/pengembang frontend penginapan
 - **Bus masuk terminal (panduan API lengkap)**: [`docs/bus-masuk.md`](docs/bus-masuk.md) — setup, autentikasi, semua endpoint + contoh request/response, alur 24 jam, kamera ANPR, gate/mainless, webhook AINO, struk 88mm, kode error & troubleshooting
+- **Pusdatin**: [`docs/pusdatin.md`](docs/pusdatin.md) — API kedatangan & keberangkatan bus dengan key khusus, filter, join, pagination
 - **Roadmap**: [`docs/roadmap.md`](docs/roadmap.md) — status fitur & rencana lanjutan (bus masuk, parkir, integrasi gate/ANPR/device)
 - **Instruksi agent/kontributor**: [`AGENTS.md`](AGENTS.md) — wajib dibaca; setiap perubahan kode harus memperbarui README ini, `AGENTS.md`, dan `docs/api.md`.
 

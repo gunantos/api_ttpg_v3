@@ -80,6 +80,8 @@ Sumber kebenaran route: `internal/routes/routes.go`. **Update file ini setiap ad
 | GET | `/bus/entries/:id/photos/:kind` | JWT — foto `anpr`/`body` (fetch-blob) |
 | GET/POST | `/bus/config` | JWT — config tarif, mode 24 jam, AINO, kamera, gate |
 | POST | `/bus/camera/capture` | JWT — uji tangkapan kamera |
+| GET | `/pusdatin/kedatangan` | JWT — API key khusus pusdatin; kedatangan bus (`terminal_retribusi`) |
+| GET | `/pusdatin/keberangkatan` | JWT — API key khusus pusdatin; keberangkatan bus (`terminal_jadwal`) |
 | GET | `/bus/receipt/:id` | Public — struk 88mm + QR token |
 | POST | `/bus/webhooks/payment`, `/bus/webhooks/aino` | Public — push sukses emoney/QRIS & Finish Notify AINO |
 | GET | `/signage/devices` | Seragam† — daftar device digital signage (paginasi + `q`, `status`) |
@@ -527,6 +529,24 @@ GET  /bus/entries/:id/photos/anpr    (JWT, bytes gambar)
 ### Config
 
 `POST /bus/config` dengan `{"key_configs":"tarif","value_configs":"10000"}` (upsert). Key penting: `tarif`, `mode_24j`, `payment_gateway`, `aino_*`, `payment_gateway_callback_url`, `gate_open_url`, `gate_token`, `hikvision_anpr_url`, `hikvision_anpr_user`, `hikvision_anpr_pass`, `hikvision_anpr_photo_url`, `hikvision_body_photo_url`, `hikvision_body_user`, `hikvision_body_pass`. `GET /bus/config` merahasiakan nilai key yang mengandung `secret`/`password`/`token`/`api_key` menjadi `[REDACTED]`.
+
+---
+
+## Pusdatin (kedatangan & keberangkatan bus)
+
+Endpoint ini memakai **API key khusus** user `pusdatin` di `ttpg_users` (bukan superkey), dengan aturan `api_url` id 130/131 dan `access` allow='y'. Detail lengkap: [`docs/pusdatin.md`](pusdatin.md).
+
+```http
+GET /pusdatin/kedatangan?tanggal_from=2026-11-20&tanggal_to=2026-11-21&page=1&limit=100
+GET /pusdatin/keberangkatan?trayek_id=3&id_po=PO009
+X-API-Key: <secret pusdatin>
+```
+
+Filter: `tanggal_from`, `tanggal_to` (`YYYY-MM-DD`, inclusive), `id_po`, `trayek_id`, `nopol`. Pagination: `page` (default 1), `limit` (1–1000, default 100). Respons standar + `pagination` (`total`, `total_pages`). Urutan `tanggal DESC, jam DESC, id DESC`.
+
+Sumber: kedatangan `ttpg.terminal_retribusi` (field tambahan `retribusi_bus`); keberangkatan `ttpg.terminal_jadwal` (field tambahan `jadwal`, `gate`). Join: `trayek_id → terminal_trayek_main`, `asal`/`tujuan → tbl_tujuan`, `id_po → tbl_po`, `kode → tbl_bus` (nopol). Semua `LEFT JOIN`.
+
+Error: `401` key tidak valid, `403` tanpa izin, `400` parameter salah, `503` DB `ttpg` tidak tersedia.
 
 ---
 

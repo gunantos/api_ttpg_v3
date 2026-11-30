@@ -115,3 +115,41 @@ INSERT IGNORE INTO terminal_trayek_main (id, kode_trayek, asal, tujuan, rute, pa
 
 INSERT IGNORE INTO tbl_bus (id_bus, kode, nopol, id_po, nm_perusahaan, trayek1, trayek2, jenis_bus, pnp, status, trayek_main_id) VALUES
   (1, 'BUS001', 'B 1234 ABC', 'PO001', 'PO Contoh Utama', 'Jakarta', 'Bekasi', 'ac', 50, '1', 1);
+
+CREATE TABLE IF NOT EXISTS terminal_retribusi (
+  id INT(11) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  trayek_id INT(11) NOT NULL DEFAULT 0,
+  id_po VARCHAR(50) NULL,
+  kode VARCHAR(150) NULL,
+  tanggal DATETIME NULL,
+  jam TIME NULL,
+  status CHAR(1) NOT NULL DEFAULT '0',
+  pnp INT(11) NOT NULL DEFAULT 0,
+  retribusi_bus INT(11) NOT NULL DEFAULT 0,
+  KEY idx_retribusi_tanggal (tanggal),
+  KEY idx_retribusi_po (id_po),
+  KEY idx_retribusi_trayek (trayek_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS terminal_jadwal (
+  id INT(11) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  trayek_id INT(11) NOT NULL DEFAULT 0,
+  id_po VARCHAR(150) NULL,
+  kode VARCHAR(10) NULL,
+  tanggal DATETIME NULL,
+  jam TIME NULL,
+  status CHAR(1) NOT NULL DEFAULT '0',
+  jadwal CHAR(1) NOT NULL DEFAULT '0',
+  gate VARCHAR(25) NULL,
+  pnp INT(11) NOT NULL DEFAULT 0,
+  KEY idx_jadwal_tanggal (tanggal),
+  KEY idx_jadwal_po (id_po),
+  KEY idx_jadwal_trayek (trayek_id)
+) ENGINE=InnoDB;
+
+INSERT IGNORE INTO terminal_retribusi (id,trayek_id,id_po,kode,tanggal,jam,status,pnp,retribusi_bus) VALUES
+  (1,1,'1','BUS001','2026-11-20 08:00:00','08:15:00','1',5,10000),
+  (2,1,'1','BUS001','2026-11-21 09:00:00','09:30:00','1',7,10000);
+INSERT IGNORE INTO terminal_jadwal (id,trayek_id,id_po,kode,tanggal,jam,status,jadwal,gate,pnp) VALUES
+  (1,1,'1','BUS001','2026-11-20 17:00:00','17:15:00','2','1','3',5),
+  (2,1,'1','BUS001','2026-11-21 18:00:00','18:30:00','2','2','4',7);
