@@ -210,7 +210,7 @@ cd scripts/testing && ./reset.sh && ./test_api.sh && ./test_env_flags.sh && ./te
 - **Panduan payment**: [`docs/payment-tutorial.md`](docs/payment-tutorial.md) — langkah konfigurasi & alur Midtrans/Xendit/AINO
 - **API Penginapan (khusus frontend)**: [`docs/api-penginapan.md`](docs/api-penginapan.md) — ringkas, contoh request/response, aturan & jebakan; dikirim ke agent/pengembang frontend penginapan
 - **Bus masuk terminal (panduan API lengkap)**: [`docs/bus-masuk.md`](docs/bus-masuk.md) — setup, autentikasi, semua endpoint + contoh request/response, alur 24 jam, kamera ANPR, gate/mainless, webhook AINO, struk 88mm, kode error & troubleshooting
-- **Pusdatin**: [`docs/pusdatin.md`](docs/pusdatin.md) — API kedatangan & keberangkatan bus dengan key khusus, filter, join, pagination
+- **Pusdatin**: [`docs/pusdatin.md`](docs/pusdatin.md) — API kedatangan & keberangkatan bus dengan key khusus, filter, join, pagination; versi Word/PDF: [`pusdatin-api.docx`](docs/pusdatin-api.docx), [`pusdatin-api.pdf`](docs/pusdatin-api.pdf) (key di-redaksi)
 - **Roadmap**: [`docs/roadmap.md`](docs/roadmap.md) — status fitur & rencana lanjutan (bus masuk, parkir, integrasi gate/ANPR/device)
 - **Instruksi agent/kontributor**: [`AGENTS.md`](AGENTS.md) — wajib dibaca; setiap perubahan kode harus memperbarui README ini, `AGENTS.md`, dan `docs/api.md`.
 

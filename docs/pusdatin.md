@@ -7,6 +7,8 @@ Dokumen ini menjelaskan endpoint `GET /pusdatin/kedatangan` dan `GET /pusdatin/k
 
 Keduanya memakai format response standar `{success, message, data, pagination}` dan autentikasi **API key khusus pusdatin**.
 
+Versi dokumen siap cetak: [`pusdatin-api.docx`](pusdatin-api.docx) (Word) dan [`pusdatin-api.pdf`](pusdatin-api.pdf) (PDF). Kedua file di repo **sengaja meredaksi secret key** — key asli tersimpan di `ttpg_users.user.secret_key` (`pusdatin`) dan tidak boleh masuk repository.
+
 ---
 
 ## 1. Autentikasi
