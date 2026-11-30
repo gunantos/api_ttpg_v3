@@ -12,42 +12,28 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type pusdatinTujuan struct {
-	ID           int    `json:"id"`
-	Tujuan       string `json:"tujuan"`
-	NamaTerminal string `json:"nama_terminal"`
-}
-
-type pusdatinTrayek struct {
-	ID         int            `json:"id"`
-	KodeTrayek string         `json:"kode_trayek"`
-	Asal       pusdatinTujuan `json:"asal"`
-	Tujuan     pusdatinTujuan `json:"tujuan"`
-	Rute       string         `json:"rute"`
-}
-
-type pusdatinPO struct {
-	IDPO   string `json:"id_po"`
-	NamaPO string `json:"nama_po"`
-}
-
-type pusdatinBus struct {
-	Nopol string `json:"nopol"`
-}
-
 type pusdatinRow struct {
-	ID           int             `json:"id"`
-	Kode         string          `json:"kode"`
-	Tanggal      string          `json:"tanggal"`
-	Jam          string          `json:"jam"`
-	Status       string          `json:"status"`
-	PNP          int             `json:"pnp"`
-	RetribusiBus *int            `json:"retribusi_bus,omitempty"`
-	Jadwal       *string         `json:"jadwal,omitempty"`
-	Gate         *string         `json:"gate,omitempty"`
-	PO           pusdatinPO      `json:"po"`
-	Trayek       pusdatinTrayek  `json:"trayek"`
-	Bus          pusdatinBus     `json:"bus"`
+	ID                 int     `json:"id"`
+	Kode               string  `json:"kode"`
+	Tanggal            string  `json:"tanggal"`
+	Jam                string  `json:"jam"`
+	Status             string  `json:"status"`
+	PNP                int     `json:"pnp"`
+	RetribusiBus       *int    `json:"retribusi_bus,omitempty"`
+	Jadwal             *string `json:"jadwal,omitempty"`
+	Gate               *string `json:"gate,omitempty"`
+	IDPO               string  `json:"id_po"`
+	NamaPO             string  `json:"nama_po"`
+	TrayekID           int     `json:"trayek_id"`
+	KodeTrayek         string  `json:"kode_trayek"`
+	AsalID             int     `json:"asal_id"`
+	Asal               string  `json:"asal"`
+	AsalNamaTerminal   string  `json:"asal_nama_terminal"`
+	TujuanID           int     `json:"tujuan_id"`
+	Tujuan             string  `json:"tujuan"`
+	TujuanNamaTerminal string  `json:"tujuan_nama_terminal"`
+	Rute               string  `json:"rute"`
+	Nopol              string  `json:"nopol"`
 }
 
 func pusdatinFilters(c *gin.Context) (string, []any, int, int, bool) {
@@ -163,15 +149,14 @@ func pusdatinRun(c *gin.Context, arrival bool) {
 		var tanggal sql.NullTime
 		var retribusi sql.NullInt64
 		var jadwal, gate sql.NullString
-		var trayekID, asalID, tujuanID int
 		err := rows.Scan(
 			&e.ID, &e.Kode, &tanggal, &e.Jam, &e.Status, &e.PNP,
 			&retribusi, &jadwal, &gate,
-			&e.PO.IDPO, &e.PO.NamaPO,
-			&trayekID, &e.Trayek.KodeTrayek,
-			&asalID, &e.Trayek.Asal.Tujuan, &e.Trayek.Asal.NamaTerminal,
-			&tujuanID, &e.Trayek.Tujuan.Tujuan, &e.Trayek.Tujuan.NamaTerminal,
-			&e.Trayek.Rute, &e.Bus.Nopol,
+			&e.IDPO, &e.NamaPO,
+			&e.TrayekID, &e.KodeTrayek,
+			&e.AsalID, &e.Asal, &e.AsalNamaTerminal,
+			&e.TujuanID, &e.Tujuan, &e.TujuanNamaTerminal,
+			&e.Rute, &e.Nopol,
 		)
 		if err != nil {
 			response.Error(c, http.StatusInternalServerError, "Gagal membaca data pusdatin", nil)
@@ -192,9 +177,6 @@ func pusdatinRun(c *gin.Context, arrival bool) {
 			v := gate.String
 			e.Gate = &v
 		}
-		e.Trayek.ID = trayekID
-		e.Trayek.Asal.ID = asalID
-		e.Trayek.Tujuan.ID = tujuanID
 		data = append(data, e)
 	}
 

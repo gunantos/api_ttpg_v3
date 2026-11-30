@@ -73,26 +73,34 @@ X-API-Key: <secret>
       "status": "1",
       "pnp": 5,
       "retribusi_bus": 0,
-      "po": {"id_po": "PO009", "nama_po": "ARIMBI"},
-      "trayek": {
-        "id": 3,
-        "kode_trayek": "0000000000",
-        "asal": {"id": 18, "tujuan": "Jakarta Timur", "nama_terminal": "..."},
-        "tujuan": {"id": 643, "tujuan": "Merak", "nama_terminal": "..."},
-        "rute": "..."
-      },
-      "bus": {"nopol": null}
+      "id_po": "PO009",
+      "nama_po": "ARIMBI",
+      "trayek_id": 3,
+      "kode_trayek": "0000000000",
+      "asal_id": 18,
+      "asal": "Jakarta Timur",
+      "asal_nama_terminal": "...",
+      "tujuan_id": 643,
+      "tujuan": "Merak",
+      "tujuan_nama_terminal": "...",
+      "rute": "...",
+      "nopol": ""
     }
   ],
   "pagination": {"page": 1, "limit": 100, "total": 1537, "total_pages": 16}
 }
 ```
 
+Semua field hasil join **flat di root** — tidak ada objek `po`, `trayek`, atau `bus`.
+
 Keberangkatan menambahkan field `jadwal` dan `gate`, tanpa `retribusi_bus`:
 
 ```json
 {"id":10,"kode":"B000300","tanggal":"2020-02-03 00:00:00","jam":"09:30:00",
- "status":"2","pnp":0,"jadwal":"1","gate":"1","po":{...},"trayek":{...},"bus":{...}}
+ "status":"2","pnp":0,"jadwal":"1","gate":"1","id_po":"PO009","nama_po":"ARIMBI",
+ "trayek_id":3,"kode_trayek":"0000000000","asal_id":18,"asal":"Jakarta Timur",
+ "asal_nama_terminal":"...","tujuan_id":643,"tujuan":"Merak",
+ "tujuan_nama_terminal":"...","rute":"...","nopol":""}
 ```
 
 ---
@@ -101,13 +109,13 @@ Keberangkatan menambahkan field `jadwal` dan `gate`, tanpa `retribusi_bus`:
 
 | Field | Join |
 |---|---|
-| `po` | `terminal_retribusi.id_po` / `terminal_jadwal.id_po` → `tbl_po.id_po` |
-| `trayek` | `trayek_id` → `terminal_trayek_main.id` |
-| `trayek.asal` | `terminal_trayek_main.asal` → `tbl_tujuan.id_tujuan` |
-| `trayek.tujuan` | `terminal_trayek_main.tujuan` → `tbl_tujuan.id_tujuan` |
-| `bus.nopol` | `kode` → `tbl_bus.kode` (index `kode`) |
+| `id_po`, `nama_po` | `terminal_retribusi.id_po` / `terminal_jadwal.id_po` → `tbl_po.id_po` |
+| `trayek_id`, `kode_trayek`, `rute` | `trayek_id` → `terminal_trayek_main.id` |
+| `asal_id`, `asal`, `asal_nama_terminal` | `terminal_trayek_main.asal` → `tbl_tujuan.id_tujuan` |
+| `tujuan_id`, `tujuan`, `tujuan_nama_terminal` | `terminal_trayek_main.tujuan` → `tbl_tujuan.id_tujuan` |
+| `nopol` | `kode` → `tbl_bus.kode` (index `kode`) |
 
-Semua join memakai `LEFT JOIN` — baris tidak hilang bila master tidak ditemukan. Field hasil join yang kosong dikembalikan sebagai string kosong / 0, `bus.nopol` dapat `null` bila tidak ada bus dengan `kode` tersebut.
+Semua join memakai `LEFT JOIN` — baris tidak hilang bila master tidak ditemukan. Field hasil join yang kosong dikembalikan sebagai string kosong / `0`; `nopol` berupa string kosong bila bus dengan `kode` tersebut tidak ada.
 
 ---
 
@@ -149,10 +157,10 @@ cd scripts/testing
 ./reset.sh                       # seed terminal_retribusi & terminal_jadwal + user pusdatin lokal
 # server test :3082 dengan DSN lokal
 BASE=http://127.0.0.1:3082 ./test_pusdatin.sh
-# ekspektasi: PASS=34 FAIL=0
+# ekspektasi: PASS=35 FAIL=0
 ```
 
-Yang diuji: auth 401/403, join PO/trayek/asal/tujuan/nopol, filter tanggal/from/to/id_po/trayek_id/nopol, pagination, field khusus keberangkatan, validasi parameter, dan superkey.
+Yang diuji: auth 401/403, join PO/trayek/asal/tujuan/nopol **dalam format flat**, filter tanggal/from/to/id_po/trayek_id/nopol, pagination, field khusus keberangkatan, validasi parameter, dan superkey.
 
 Jangan arahkan test ke DB produksi (`192.168.110.3`).
 

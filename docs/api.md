@@ -544,7 +544,7 @@ X-API-Key: <secret pusdatin>
 
 Filter: `tanggal_from`, `tanggal_to` (`YYYY-MM-DD`, inclusive), `id_po`, `trayek_id`, `nopol`. Pagination: `page` (default 1), `limit` (1–1000, default 100). Respons standar + `pagination` (`total`, `total_pages`). Urutan `tanggal DESC, jam DESC, id DESC`.
 
-Sumber: kedatangan `ttpg.terminal_retribusi` (field tambahan `retribusi_bus`); keberangkatan `ttpg.terminal_jadwal` (field tambahan `jadwal`, `gate`). Join: `trayek_id → terminal_trayek_main`, `asal`/`tujuan → tbl_tujuan`, `id_po → tbl_po`, `kode → tbl_bus` (nopol). Semua `LEFT JOIN`.
+Sumber: kedatangan `ttpg.terminal_retribusi` (field tambahan `retribusi_bus`); keberangkatan `ttpg.terminal_jadwal` (field tambahan `jadwal`, `gate`). Join: `trayek_id → terminal_trayek_main`, `asal`/`tujuan → tbl_tujuan`, `id_po → tbl_po`, `kode → tbl_bus` (nopol). Semua `LEFT JOIN`. Field hasil join **flat di root** (`id_po`, `nama_po`, `trayek_id`, `kode_trayek`, `asal_id`, `asal`, `asal_nama_terminal`, `tujuan_id`, `tujuan`, `tujuan_nama_terminal`, `rute`, `nopol`) — tanpa objek `po`/`trayek`/`bus`.
 
 Error: `401` key tidak valid, `403` tanpa izin, `400` parameter salah, `503` DB `ttpg` tidak tersedia.
 
