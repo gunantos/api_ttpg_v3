@@ -450,25 +450,29 @@ Bila mode tidak dikenal, server memperlakukan sebagai `rolling`.
 
 ## 7. Integrasi kamera Hikvision (ANPR)
 
-Server yang memanggil kamera saat gate trigger; operator mengisi IP/user/pass manual lewat `POST /bus/config`.
+Server yang memanggil kamera saat gate trigger; operator mengisi IP/user/pass manual lewat `POST /bus/config`. Kamera yang terpasang: **Hikvision DS-TCG406-E** (`ANPR HAMBALAT 1`), memakai **Digest authentication** (bukan Basic).
 
 | Key | Fungsi |
 |---|---|
-| `hikvision_anpr_url` | Endpoint ANPR. Response JSON dibaca berurutan dari key: `ai_nopol`, `plateNo`, `licensePlate`, `nopol`, `plate_number` |
-| `hikvision_anpr_user` / `hikvision_anpr_pass` | Basic auth |
-| `hikvision_anpr_photo_url` | Snapshot foto plat |
-| `hikvision_body_photo_url` / `hikvision_body_user` / `hikvision_body_pass` | Kamera body bus |
+| `hikvision_anpr_url` | **Base URL** kamera, cth `http://192.168.220.254`. Server memanggil `GET <base>/ISAPI/Traffic/MNPR/channels/<channel>` (MNPR = Manual Number Plate Recognition) |
+| `hikvision_anpr_channel` | Channel MNPR, default `1` |
+| `hikvision_anpr_user` / `hikvision_anpr_pass` | Kredensial kamera (Digest auth) — **jangan** disimpan di repo |
+| `hikvision_anpr_photo_url`, `hikvision_body_photo_url`, `hikvision_body_user`, `hikvision_body_pass` | Fallback lama (URL JSON/snapshot dengan Basic auth) bila base URL ANPR tidak terisi |
 
-> Jika response ANPR bukan JSON atau key tidak ada, `ai_nopol` kosong → petugas dapat mengisi manual lewat field `nopol`.
+Respons MNPR berupa `multipart/mixed`: XML `EventNotificationAlert` dengan `<eventType>ANPR</eventType>` dan `<licensePlate>…`, plus gambar JPEG (`detectionPicture` = scene/body; bila ada gambar kedua bernama plate/closeup disimpan sebagai foto plat). Server otomatis menyimpan gambar ke `$UPLOAD_DIR/bus/{anpr,body}` dengan nama `<unix>_<rand8>.<ext>`.
 
-Foto disimpan di `$UPLOAD_DIR/bus/anpr` dan `$UPLOAD_DIR/bus/body` dengan nama `<unix>_<rand8>.<ext>` (ekstensi dari `http.DetectContentType`: jpg/png/webp). Foto bisa diakses hanya lewat `GET /bus/entries/:id/photos/:kind` (JWT) — **jangan** dijadikan `<img src>` langsung; gunakan fetch-blob.
+Jika plat terbaca `unknown` (tidak ada kendaraan di frame), `ai_nopol` dikembalikan kosong dengan `raw_status:"UNKNOWN"` — petugas dapat mengisi `nopol` manual; foto tetap tersimpan. Untuk fallback lama: bila URL JSON terkonfigurasi, server membaca key `ai_nopol`/`plateNo`/`licensePlate`/`nopol`/`plate_number`.
+
+Foto bisa diakses hanya lewat `GET /bus/entries/:id/photos/:kind` (JWT) — **jangan** dijadikan `<img src>` langsung; gunakan fetch-blob.
 
 Uji kamera tanpa entry:
 
 ```bash
 curl -s -X POST http://localhost:3082/bus/camera/capture -H 'X-API-Key: 12345'
-# {"success":true,"data":{"ai_nopol":"B1234ABC","nopol_photo":"...","bus_photo":"...","anpr_error":"","body_error":""}}
+# {"success":true,"data":{"ai_nopol":"","nopol_photo":"","bus_photo":"1796...jpg","raw_status":"UNKNOWN","method":"mnpr"}}
 ```
+
+Konfigurasi produksi yang dipakai: base URL `http://192.168.220.254`, user `admin`, channel `1` (password hanya di DB `bus_configs`).
 
 ---
 

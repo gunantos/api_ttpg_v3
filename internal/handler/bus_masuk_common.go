@@ -153,7 +153,7 @@ func busHTTPGet(url, user, pass string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 }
 
-func busCameraANPR() (string, error) {
+func busCameraANPRJSON() (string, error) {
 	url := busConfig("hikvision_anpr_url")
 	user := busConfig("hikvision_anpr_user")
 	pass := busConfig("hikvision_anpr_pass")

@@ -99,9 +99,27 @@ func BusEntryStart(c *gin.Context) {
 	nopol := strings.ToUpper(strings.TrimSpace(body.Nopol))
 	ai := strings.ToUpper(strings.TrimSpace(body.AINopol))
 	sumber := "manual"
-	if nopol == "" && strings.TrimSpace(body.DeviceID) != "" {
-		if detected, err := busCameraANPR(); err == nil && detected != "" {
+	nopolPhoto, busPhoto := "", ""
+	if fh, err := c.FormFile("nopol_photo"); err == nil {
+		if name, err := busSaveUpload(fh, "anpr"); err == nil {
+			nopolPhoto = name
+		}
+	}
+	if fh, err := c.FormFile("bus_photo"); err == nil {
+		if name, err := busSaveUpload(fh, "body"); err == nil {
+			busPhoto = name
+		}
+	}
+	if nopol == "" || strings.TrimSpace(body.DeviceID) != "" {
+		detected, detectedAnpr, detectedBody := busCameraCaptureAll()
+		if ai == "" && detected != "" {
 			ai = detected
+		}
+		if nopolPhoto == "" {
+			nopolPhoto = detectedAnpr
+		}
+		if busPhoto == "" {
+			busPhoto = detectedBody
 		}
 	}
 	if nopol == "" && ai != "" {
@@ -115,27 +133,6 @@ func BusEntryStart(c *gin.Context) {
 		return
 	}
 
-	nopolPhoto, busPhoto := "", ""
-	if fh, err := c.FormFile("nopol_photo"); err == nil {
-		if name, err := busSaveUpload(fh, "anpr"); err == nil {
-			nopolPhoto = name
-		}
-	}
-	if fh, err := c.FormFile("bus_photo"); err == nil {
-		if name, err := busSaveUpload(fh, "body"); err == nil {
-			busPhoto = name
-		}
-	}
-	if nopolPhoto == "" {
-		if name, err := busCameraPhoto("anpr", "hikvision_anpr_photo_url", "hikvision_anpr_user", "hikvision_anpr_pass"); err == nil {
-			nopolPhoto = name
-		}
-	}
-	if busPhoto == "" {
-		if name, err := busCameraPhoto("body", "hikvision_body_photo_url", "hikvision_body_user", "hikvision_body_pass"); err == nil {
-			busPhoto = name
-		}
-	}
 
 	snap, err := busLookup(nopol)
 	terdaftar := err == nil && snap != nil

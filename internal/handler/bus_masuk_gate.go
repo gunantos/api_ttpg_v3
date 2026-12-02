@@ -126,9 +126,18 @@ func BusCameraCapture(c *gin.Context) {
 		response.Error(c, http.StatusServiceUnavailable, "Database bus masuk belum tersedia", nil)
 		return
 	}
-	ai, err := busCameraANPR()
+	hik, errHIK := busHIKCapture()
+	if errHIK == nil {
+		response.Success(c, http.StatusOK, "Tangkapan kamera", gin.H{
+			"ai_nopol": hik.Nopol, "nopol_photo": hik.NopolPhoto,
+			"bus_photo": hik.BodyPhoto, "raw_status": hik.RawStatus,
+			"method": "mnpr",
+		}, nil)
+		return
+	}
+	ai, err := busCameraANPRJSON()
 	if err != nil {
-		response.Error(c, http.StatusBadGateway, "Gagal membaca ANPR", []response.ErrorItem{{Code: "CAMERA_ERROR", Detail: err.Error()}})
+		response.Error(c, http.StatusBadGateway, "Gagal membaca ANPR", []response.ErrorItem{{Code: "CAMERA_ERROR", Detail: errHIK.Error() + "; " + err.Error()}})
 		return
 	}
 	anpr, errA := busCameraPhoto("anpr", "hikvision_anpr_photo_url", "hikvision_anpr_user", "hikvision_anpr_pass")
@@ -136,6 +145,7 @@ func BusCameraCapture(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Tangkapan kamera", gin.H{
 		"ai_nopol": ai, "nopol_photo": anpr, "bus_photo": body,
 		"anpr_error": errString(errA), "body_error": errString(errB),
+		"method": "json",
 	}, nil)
 }
 
