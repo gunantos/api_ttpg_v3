@@ -15,7 +15,7 @@ func busRedactConfig(key, value string) string {
 		return ""
 	}
 	k := strings.ToLower(key)
-	for _, part := range []string{"secret", "password", "token", "api_key"} {
+	for _, part := range []string{"secret", "password", "pass", "token", "api_key", "rtsp"} {
 		if strings.Contains(k, part) {
 			return "[REDACTED]"
 		}

@@ -141,7 +141,7 @@ func BusCameraCapture(c *gin.Context) {
 		return
 	}
 	anpr, errA := busCameraPhoto("anpr", "hikvision_anpr_photo_url", "hikvision_anpr_user", "hikvision_anpr_pass")
-	body, errB := busCameraPhoto("body", "hikvision_body_photo_url", "hikvision_body_user", "hikvision_body_pass")
+	body, errB := busBodyPhoto()
 	response.Success(c, http.StatusOK, "Tangkapan kamera", gin.H{
 		"ai_nopol": ai, "nopol_photo": anpr, "bus_photo": body,
 		"anpr_error": errString(errA), "body_error": errString(errB),

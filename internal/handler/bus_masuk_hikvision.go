@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"crypto/md5"
 	"crypto/rand"
 	"encoding/hex"
@@ -10,6 +11,9 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -186,6 +190,71 @@ func busCameraCaptureAll() (string, string, string) {
 	}
 	ai, _ := busCameraANPRJSON()
 	anpr, _ := busCameraPhoto("anpr", "hikvision_anpr_photo_url", "hikvision_anpr_user", "hikvision_anpr_pass")
-	body, _ := busCameraPhoto("body", "hikvision_body_photo_url", "hikvision_body_user", "hikvision_body_pass")
+	body, _ := busBodyPhoto()
 	return ai, anpr, body
+}
+
+func busRTSPURL() (string, error) {
+	raw := strings.TrimSpace(busConfig("hikvision_body_rtsp_url"))
+	if raw == "" {
+		return "", fmt.Errorf("hikvision_body_rtsp_url belum dikonfigurasi")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", err
+	}
+	user := strings.TrimSpace(busConfig("hikvision_body_rtsp_user"))
+	pass := strings.TrimSpace(busConfig("hikvision_body_rtsp_pass"))
+	if user != "" {
+		u.User = url.UserPassword(user, pass)
+	}
+	return u.String(), nil
+}
+
+func busRTSPFrame() ([]byte, error) {
+	target, err := busRTSPURL()
+	if err != nil {
+		return nil, err
+	}
+	bin := os.Getenv("FFMPEG_PATH")
+	if bin == "" {
+		bin = "ffmpeg"
+	}
+	dir, err := os.MkdirTemp("", "ttpg-rtsp-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	out := filepath.Join(dir, "frame.jpg")
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin,
+		"-v", "error", "-rtsp_transport", "tcp", "-i", target,
+		"-frames:v", "1", "-q:v", "3", "-y", out)
+	cmd.Stdout = nil
+	cmd.Stderr = nil
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("gagal mengambil frame RTSP: %w", err)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil || len(raw) == 0 {
+		return nil, fmt.Errorf("frame RTSP kosong")
+	}
+	return raw, nil
+}
+
+func busBodyPhoto() (string, error) {
+	if raw, err := busRTSPFrame(); err == nil {
+		ext := "jpg"
+		switch http.DetectContentType(raw) {
+		case "image/png":
+			ext = "png"
+		case "image/webp":
+			ext = "webp"
+		}
+		if name, err := busSavePhotoBytes("body", raw, ext); err == nil {
+			return name, nil
+		}
+	}
+	return busCameraPhoto("body", "hikvision_body_photo_url", "hikvision_body_user", "hikvision_body_pass")
 }

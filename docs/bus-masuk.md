@@ -458,6 +458,8 @@ Server yang memanggil kamera saat gate trigger; operator mengisi IP/user/pass ma
 | `hikvision_anpr_channel` | Channel MNPR, default `1` |
 | `hikvision_anpr_user` / `hikvision_anpr_pass` | Kredensial kamera (Digest auth) — **jangan** disimpan di repo |
 | `hikvision_anpr_photo_url`, `hikvision_body_photo_url`, `hikvision_body_user`, `hikvision_body_pass` | Fallback lama (URL JSON/snapshot dengan Basic auth) bila base URL ANPR tidak terisi |
+| `hikvision_body_rtsp_url` | URL RTSP kamera body, cth `rtsp://172.23.10.117:554/snl/live/1/1`. Server mengambil **1 frame** memakai `ffmpeg` (`FFMPEG_PATH`, default `ffmpeg`, `-rtsp_transport tcp`) |
+| `hikvision_body_rtsp_user` / `hikvision_body_rtsp_pass` | Kredensial RTSP; disisipkan ke URL sebagai userinfo (`rtsp://user:pass@host/...`) |
 
 Respons MNPR berupa `multipart/mixed`: XML `EventNotificationAlert` dengan `<eventType>ANPR</eventType>` dan `<licensePlate>…`, plus gambar JPEG (`detectionPicture` = scene/body; bila ada gambar kedua bernama plate/closeup disimpan sebagai foto plat). Server otomatis menyimpan gambar ke `$UPLOAD_DIR/bus/{anpr,body}` dengan nama `<unix>_<rand8>.<ext>`.
 
@@ -472,7 +474,7 @@ curl -s -X POST http://localhost:3082/bus/camera/capture -H 'X-API-Key: 12345'
 # {"success":true,"data":{"ai_nopol":"","nopol_photo":"","bus_photo":"1796...jpg","raw_status":"UNKNOWN","method":"mnpr"}}
 ```
 
-Konfigurasi produksi yang dipakai: base URL `http://192.168.220.254`, user `admin`, channel `1` (password hanya di DB `bus_configs`).
+Konfigurasi produksi yang dipakai: base URL ANPR `http://192.168.220.254`, user `admin`, channel `1`; kamera body via RTSP `rtsp://172.23.10.117:554/snl/live/1/1` dengan user `admin` (password hanya di DB `bus_configs`). Bila RTSP gagal (mis. port 554 belum dibuka), server otomatis memakai `detectionPicture` dari MNPR sebagai foto body. `GET /bus/config` merahasiakan nilai key yang mengandung `secret`/`password`/`pass`/`token`/`api_key`/`rtsp` menjadi `[REDACTED]`.
 
 ---
 
