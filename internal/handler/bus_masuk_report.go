@@ -156,6 +156,7 @@ func BusReportRetribusi(c *gin.Context) {
 	}
 	defer rows.Close()
 	data := make([]busReportRow, 0)
+	exportRows := make([][]any, 0)
 	for rows.Next() {
 		var r busReportRow
 		var key sql.NullString
@@ -167,6 +168,7 @@ func BusReportRetribusi(c *gin.Context) {
 			r.Key = key.String
 		}
 		data = append(data, r)
+		exportRows = append(exportRows, []any{r.Key, r.TotalEntry, r.TotalLunas, r.TotalGratis, r.TotalBelum, r.TotalNominal})
 	}
 
 	totalRows := 0
@@ -181,6 +183,9 @@ func BusReportRetribusi(c *gin.Context) {
 	totalPages := 0
 	if totalRows > 0 {
 		totalPages = (totalRows + limit - 1) / limit
+	}
+	if ReportExport(c, c.Query("format"), "laporan-retribusi-bus", "Bus Masuk", []string{"Group", "Total Entry", "Lunas", "Gratis 24 Jam", "Belum Bayar", "Nominal"}, exportRows) {
+		return
 	}
 	response.Success(c, http.StatusOK, "Laporan retribusi bus", gin.H{
 		"group_by": groupBy,

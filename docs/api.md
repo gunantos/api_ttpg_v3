@@ -72,6 +72,7 @@ Sumber kebenaran route: `internal/routes/routes.go`. **Update file ini setiap ad
 | GET | `/penginapan/payment-gateway` | JWT — info gateway aktif (provider, configured) |
 | GET | `/penginapan/qris` | JWT (AuthMiddleware) |
 | GET | `/penginapan/room-histories` | JWT (AuthMiddleware) |
+| GET | `/penginapan/reports/summary` | JWT — laporan penginapan + `?format=csv|xlsx` |
 | POST | `/bus/entries/start` | JWT — entry bus + kamera ANPR + keputusan 24 jam |
 | POST | `/bus/entries/:id/scan`, `/bus/gate/scan` | JWT — verifikasi QR token + perintah buka palang |
 | POST | `/bus/entries/:id/exit` | JWT — catat jam keluar (tanpa biaya) |
@@ -81,6 +82,8 @@ Sumber kebenaran route: `internal/routes/routes.go`. **Update file ini setiap ad
 | PUT | `/bus/entries/:id/nopol` | JWT — koreksi nopol + re-snapshot PO/trayek & log `edit_nopol` |
 | GET/POST | `/bus/config` | JWT — config tarif, mode 24 jam, AINO, kamera, gate |
 | POST | `/bus/camera/capture` | JWT — uji tangkapan kamera |
+| GET/POST | `/bus/parkir/*` | JWT — modul bus parkir ngendap (entry/gate/bayar/exit/koreksi nopol/laporan) |
+| GET/POST | `/bus/parkir/webhooks/*`, `GET /bus/parkir/receipt/:id` | Public — webhook & struk 88mm |
 | GET | `/bus/reports/retribusi` | JWT — laporan retribusi (filter tanggal/nopol/PO/trayek/status + `group_by` + pagination) |
 | GET | `/pusdatin/kedatangan` | JWT — API key khusus pusdatin; kedatangan bus (`terminal_retribusi`) |
 | GET | `/pusdatin/keberangkatan` | JWT — API key khusus pusdatin; keberangkatan bus (`terminal_jadwal`) |
@@ -545,6 +548,27 @@ GET /bus/reports/retribusi?tanggal_from=2026-11-27&tanggal_to=2026-11-30&group_b
 Filter: `tanggal_from`, `tanggal_to` (`YYYY-MM-DD`, inclusive), `nopol`, `id_po`, `trayek_id`, `status_bayar`. `group_by`: `nopol` (default), `po`, `trayek`, `metode`, `status`, `none`. Respons: `data.summary` (`total_entry`, `total_lunas`, `total_gratis_24j`, `total_belum_bayar`, `total_nominal`) dan `data.data` (baris per grup dengan field sama + `key`), serta `pagination` (total = jumlah grup). `id_po` di-**snapshot** ke `bus_entries` saat entry (migration `028_add_bus_entries_po.sql`) — tidak di-JOIN lintas DB.
 
 ---
+
+## Bus parkir ngendap
+
+Modul parkir memakai DB `ttpg_bus_masuk` dengan tabel `parkir_entries`, `parkir_payments`, `parkir_gate_events` (migration `029`). Alur mirror bus masuk: entry + MNPR kamera ANPR, bayar tunai/emoney/QRIS AINO, struk 88mm, scan token buka gate, exit tanpa biaya, koreksi nopol. Tarif flat per blok 24 jam (`parkir_tarif`, `parkir_mode_24j`); durasi laporan dihitung `ceil(durasi_menit/1440)`. Detail: [`docs/parkir.md`](parkir.md).
+
+```http
+POST /bus/parkir/entries/start        GET /bus/parkir/entries[/:id]
+POST /bus/parkir/gate/scan            GET /bus/parkir/payments
+POST /bus/parkir/entries/:id/exit     GET /bus/parkir/status/:nopol
+POST /bus/parkir/entries/:id/pay/cash|qris|query
+PUT  /bus/parkir/entries/:id/nopol    GET /bus/parkir/reports/retribusi?format=csv|xlsx
+GET  /bus/parkir/receipt/:id          (public, struk 88mm)
+```
+
+## Laporan penginapan
+
+```http
+GET /penginapan/reports/summary?tanggal_from=2026-11-01&tanggal_to=2026-11-30&group_by=hari&format=csv|xlsx
+```
+
+Filter: `tanggal_from`, `tanggal_to`, `location_id`, `payment_method_id`, `source_id`, `status`. `group_by`: `hari` (default) / `lokasi` / `metode` / `sumber`. `data.summary`: `total_pendapatan_lunas`, `total_pending`, `total_checkin`, `total_checkout`, `total_tamu`, `total_kamar`, `total_terisi`, `kapasitas`, `okupansi_persen`; `data.data` baris per grup + `pagination`. Export CSV/XLSX via `?format=`.
 
 ## Pusdatin (kedatangan & keberangkatan bus)
 

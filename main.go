@@ -69,6 +69,9 @@ func main() {
 			&models.BusPayment{},
 			&models.BusConfig{},
 			&models.BusGateEvent{},
+			&models.ParkirEntry{},
+			&models.ParkirPayment{},
+			&models.ParkirGateEvent{},
 		); err != nil {
 			log.Fatalf("migrate busDB: %v", err)
 		}

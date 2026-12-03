@@ -249,7 +249,7 @@ ja "  external_id sama" '.data.external_id == "'"$EXT"'"'
 
 req "webhook midtrans signature salah -> 401" POST /penginapan/webhooks/midtrans 401 -H 'Content-Type: application/json' \
   -d '{"order_id":"'"$EXT"'","gross_amount":75000,"status_code":"200","signature_key":"c0ffeebad","transaction_status":"settlement"}'
-SIG=$(printf '%s' "${EXT}75000200testserverkey" | sha512sum | cut -d' ' -f1)
+SIG=$(printf '%s' "${EXT}20075000testserverkey" | sha512sum | cut -d' ' -f1)
 req "webhook midtrans settlement valid -> 200" POST /penginapan/webhooks/midtrans 200 -H 'Content-Type: application/json' \
   -d '{"order_id":"'"$EXT"'","gross_amount":75000,"status_code":"200","signature_key":"'"$SIG"'","transaction_status":"settlement","settlement_time":"2026-10-15 12:00:00"}'
 ja "  ok payment lunas" '.data.status == "ok" and .data.payment_status == "lunas"'
@@ -261,10 +261,10 @@ req "webhook midtrans idempoten -> 200" POST /penginapan/webhooks/midtrans 200 -
   -d '{"order_id":"'"$EXT"'","gross_amount":75000,"status_code":"200","signature_key":"'"$SIG"'","transaction_status":"settlement"}'
 ja "  already_paid" '.data.already_paid == true'
 
-SIG2=$(printf '%s' "NOPE-9991200testserverkey" | sha512sum | cut -d' ' -f1)
+SIG2=$(printf '%s' "NOPE-9992001testserverkey" | sha512sum | cut -d' ' -f1)
 req "webhook external_id tak dikenal -> 404" POST /penginapan/webhooks/midtrans 404 -H 'Content-Type: application/json' \
   -d '{"order_id":"NOPE-999","gross_amount":1,"status_code":"200","signature_key":"'"$SIG2"'","transaction_status":"settlement"}'
-SIG3=$(printf '%s' "${EXT}1200testserverkey" | sha512sum | cut -d' ' -f1)
+SIG3=$(printf '%s' "${EXT}2001testserverkey" | sha512sum | cut -d' ' -f1)
 req "webhook jumlah tidak sesuai -> 403" POST /penginapan/webhooks/midtrans 403 -H 'Content-Type: application/json' \
   -d '{"order_id":"'"$EXT"'","gross_amount":1,"status_code":"200","signature_key":"'"$SIG3"'","transaction_status":"settlement"}'
 

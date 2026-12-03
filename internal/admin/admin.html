@@ -146,6 +146,11 @@ input:focus,select:focus{border-color:var(--acc)}
 
       <a href="#" data-view="device"><span>📟</span> <span class="sb-label">Device</span></a>
       <a href="#" data-view="boarding"><span>✈️</span> <span class="sb-label">Boarding Data</span></a>
+      <div class="text-xs uppercase tracking-widest text-blue-200 sb-label mt-3">Laporan &amp; Monitoring</div>
+      <a href="#" data-view="laporan-penginapan"><span>🏨</span> <span class="sb-label">Penginapan</span></a>
+      <a href="#" data-view="laporan-bus"><span>🚌</span> <span class="sb-label">Bus Masuk</span></a>
+      <a href="#" data-view="laporan-parkir"><span>🅿️</span> <span class="sb-label">Bus Parkir</span></a>
+      <a href="#" data-view="performa"><span>📈</span> <span class="sb-label">Performa &amp; Log</span></a>
       <a href="/docs" target="_blank" rel="noopener noreferrer"><span>📄</span> <span class="sb-label">API Docs ↗</span></a>
       <a href="/activity" target="_blank" rel="noopener noreferrer"><span>📋</span> <span class="sb-label">Log Klasik ↗</span></a>
     </nav>
@@ -187,6 +192,21 @@ input:focus,select:focus{border-color:var(--acc)}
       <p class="text-sm text-slate-500" id="viewSubtitle">Ringkasan aktivitas &amp; data</p>
     </div>
     <button class="btn primary" id="btnReload">Refresh</button>
+  </div>
+
+  <div class="card flex flex-wrap gap-2 items-center mb-5" id="reportFilterBar">
+    <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide mr-1">Rentang laporan</span>
+    <input type="date" id="reportFrom" class="w-40">
+    <input type="date" id="reportTo" class="w-40">
+    <select id="reportGroup" class="w-44">
+      <option value="hari">per hari</option>
+      <option value="metode">per metode</option>
+      <option value="sumber">per sumber</option>
+      <option value="lokasi">per lokasi</option>
+    </select>
+    <button class="btn" id="btnApplyReport">Terapkan</button>
+    <button class="btn" id="btnExportCsv">Ekspor CSV</button>
+    <button class="btn" id="btnExportXlsx">Ekspor XLSX</button>
   </div>
 
   <section id="view-dashboard" class="view space-y-6">
@@ -316,6 +336,55 @@ input:focus,select:focus{border-color:var(--acc)}
       <div id="bdetail" class="hidden" style="margin-top:12px"></div>
     </div>
   </section>
+
+  <section id="view-device" class="view hidden space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Total Device</p><h2 class="text-2xl font-bold mt-1" id="deviceTotal">—</h2></div>
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Aktif</p><h2 class="text-2xl font-bold text-green-600 mt-1" id="deviceActive">—</h2></div>
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Non-aktif</p><h2 class="text-2xl font-bold text-amber-600 mt-1" id="deviceNonactive">—</h2></div>
+    </div>
+    <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Status Keseluruhan</p><p id="deviceStatus" class="text-lg font-medium text-slate-600">Menyiapkan...</p><p id="deviceLastUpdate" class="text-sm text-slate-500"></p></div>
+  </section>
+
+  <section id="view-laporan-penginapan" class="view hidden space-y-4">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Pendapatan Lunas</p><h2 class="text-2xl font-bold mt-1" id="lpPendapatan">—</h2></div>
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Total Tamu</p><h2 class="text-2xl font-bold mt-1" id="lpTamu">—</h2></div>
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Check-in</p><h2 class="text-2xl font-bold mt-1 text-green-600" id="lpCheckin">—</h2></div>
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Okupansi</p><h2 class="text-2xl font-bold mt-1 text-blue-600" id="lpOkupansi">—</h2></div>
+    </div>
+    <div class="card"><h2 class="mb-3">Tren pendapatan</h2><div class="h-64"><canvas id="lpChart"></canvas></div></div>
+    <div class="card"><h2 class="mb-3">Rincian</h2><div class="scroll"><table><thead><tr><th>Group</th><th>Nominal</th><th>Total</th></tr></thead><tbody id="lpRows"></tbody></table></div></div>
+  </section>
+
+  <section id="view-laporan-bus" class="view hidden space-y-4">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Total Entry</p><h2 class="text-2xl font-bold mt-1" id="lbEntry">—</h2></div>
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Lunas</p><h2 class="text-2xl font-bold mt-1 text-green-600" id="lbLunas">—</h2></div>
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Gratis 24 Jam</p><h2 class="text-2xl font-bold mt-1 text-amber-600" id="lbGratis">—</h2></div>
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Nominal</p><h2 class="text-2xl font-bold mt-1 text-blue-600" id="lbNominal">—</h2></div>
+    </div>
+    <div class="card"><h2 class="mb-3">Status pembayaran</h2><div class="h-64"><canvas id="lbChart"></canvas></div></div>
+    <div class="card"><h2 class="mb-3">Rincian per grup</h2><div class="scroll"><table><thead><tr><th>Group</th><th>Entry</th><th>Lunas</th><th>Gratis</th><th>Nominal</th></tr></thead><tbody id="lbRows"></tbody></table></div></div>
+  </section>
+
+  <section id="view-laporan-parkir" class="view hidden space-y-4">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Total Entry</p><h2 class="text-2xl font-bold mt-1" id="lkEntry">—</h2></div>
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Lunas</p><h2 class="text-2xl font-bold mt-1 text-green-600" id="lkLunas">—</h2></div>
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Hari Mengendap</p><h2 class="text-2xl font-bold mt-1 text-amber-600" id="lkHari">—</h2></div>
+      <div class="card"><p class="text-xs text-slate-500 uppercase font-semibold">Nominal</p><h2 class="text-2xl font-bold mt-1 text-blue-600" id="lkNominal">—</h2></div>
+    </div>
+    <div class="card"><h2 class="mb-3">Tren entry &amp; durasi</h2><div class="h-64"><canvas id="lkChart"></canvas></div></div>
+    <div class="card"><h2 class="mb-3">Rincian per grup</h2><div class="scroll"><table><thead><tr><th>Group</th><th>Entry</th><th>Lunas</th><th>Gratis</th><th>Nominal</th><th>Rata Durasi</th></tr></thead><tbody id="lkRows"></tbody></table></div></div>
+  </section>
+
+  <section id="view-performa" class="view hidden space-y-4">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="card"><h2 class="mb-3">Status request</h2><div class="h-64"><canvas id="pfChart"></canvas></div></div>
+      <div class="card"><h2 class="mb-3">Aktivitas terbaru</h2><div class="scroll"><table><thead><tr><th>Waktu</th><th>Method</th><th>URI</th><th>Status</th></tr></thead><tbody id="pfRows"></tbody></table></div></div>
+    </div>
+  </section>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <div id="boardingModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
@@ -418,64 +487,16 @@ async function fetchBoardingStats(){
 
 
 function showView(name){
+  window._currentView=name;
   document.querySelectorAll('.view').forEach(v=>{ v.classList.toggle('hidden', v.id!=='view-'+name); });
-
-<section id="view-device" class="view space-y-6">
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-    <!-- Total Device Card -->
-    <div class="card bg-blue-500/10 border-blue-200/20">
-      <div class="p-6">
-        <p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Total Device</p>
-        <p id="deviceTotal" class="text-4xl font-bold text-blue-600">0</p>
-      </div>
-    </div>
-    <!-- Active Device Card -->
-    <div class="card bg-green-500/10 border-green-200/20">
-      <div class="p-6">
-        <p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Aktif</p>
-        <p id="deviceActive" class="text-4xl font-bold text-green-600">0</p>
-      </div>
-    </div>
-    <!-- Non-aktif Device Card -->
-    <div class="card bg-red-500/10 border-red-200/20">
-      <div class="p-6">
-        <p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Non-aktif</p>
-        <p id="deviceNonactive" class="text-4xl font-bold text-red-600">0</p>
-      </div>
-    </div>
-  </div>
-  <!-- Status badges -->
-  <div class="mt-6 grid grid-cols-2 gap-4">
-    <div class="card p-4">
-      <p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Status Keseluruhan</p>
-      <p id="deviceStatus" class="text-lg font-medium text-slate-600">Menyiapkan...</p>
-    </div>
-    <div class="card p-4">
-      <p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Last Update</p>
-      <p id="deviceLastUpdate" class="text-sm text-slate-500"></p>
-    </div>
-  </div>
-</section>
-  <section id="view-device" class="view space-y-6">
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      <div class="card">
-        <p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Total Device</p>
-        <p id="deviceTotal" class="text-3xl font-bold"></p>
-      </div>
-      <div class="card">
-        <p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Aktif</p>
-        <p id="deviceActive" class="text-3xl font-bold"></p>
-      </div>
-      <div class="card">
-        <p class="text-xs text-slate-500 uppercase font-semibold tracking-wide">Non-aktif</p>
-        <p id="deviceNonactive" class="text-3xl font-bold"></p>
-      </div>
-    </div>
-  </section>
   document.querySelectorAll('[data-view]').forEach(l=>{ l.classList.toggle('on', l.dataset.view===name); });
-  const titles={dashboard:'Dashboard',logs:'Log Request',boarding:'Boarding Data'};
+  const titles={dashboard:'Dashboard',logs:'Log Request',boarding:'Boarding Data',device:'Device',
+    'laporan-penginapan':'Laporan Penginapan','laporan-bus':'Laporan Bus Masuk',
+    'laporan-parkir':'Laporan Bus Parkir',performa:'Performa & Log'};
   if($('viewTitle')) $('viewTitle').textContent=titles[name]||'Dashboard';
-  if($('viewSubtitle')) $('viewSubtitle').textContent = name==='dashboard'?'Ringkasan aktivitas & data':name==='logs'?'Log request & status':'Data boarding & penumpang';
+  if($('viewSubtitle')) $('viewSubtitle').textContent = name==='dashboard'?'Ringkasan aktivitas & data':name==='logs'?'Log request & status':(name.indexOf('laporan-')===0?'Ringkasan & grafik laporan':name==='performa'?'Performa request & aktivitas':'Data & monitoring');
+  if(name.indexOf('laporan-')===0 || name==='performa'){ syncGroupOptions(name); fetchReportView(name); }
+  if(name==='device' && window.loadDeviceStats) window.loadDeviceStats();
 }
 
 
@@ -741,11 +762,118 @@ async function loadDeviceStats() {
 }
 
 // Run on page load and interval
-$(document).on("click", "[data-view="device"]", function() {
+$(document).on("click", '[data-view="device"]', function() {
   showView("device");
   loadDeviceStats();
   setInterval(loadDeviceStats, 30000);
-});</script>
+});
+
+function isoDay(d){ return d.toISOString().slice(0,10); }
+function reportDates(){
+  const now=new Date();
+  const from=$('reportFrom').value || isoDay(new Date(now.getTime()-30*86400000));
+  const to=$('reportTo').value || isoDay(now);
+  return {from:from,to:to};
+}
+function syncGroupOptions(view){
+  const sel=$('reportGroup'); if(!sel) return;
+  let opts=[['hari','per hari'],['metode','per metode'],['sumber','per sumber'],['lokasi','per lokasi']];
+  if(view==='laporan-bus'||view==='laporan-parkir') opts=[['nopol','per nopol'],['po','per PO'],['trayek','per trayek'],['metode','per metode'],['status','per status'],['none','total']];
+  if(view==='performa') opts=[['none','total']];
+  sel.innerHTML=opts.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('');
+}
+function reportEndpoint(view){
+  if(view==='laporan-penginapan') return '/penginapan/reports/summary';
+  if(view==='laporan-bus') return '/bus/reports/retribusi';
+  if(view==='laporan-parkir') return '/bus/parkir/reports/retribusi';
+  return '';
+}
+function reportQuery(){
+  const d=reportDates();
+  return '?tanggal_from='+encodeURIComponent(d.from)+'&tanggal_to='+encodeURIComponent(d.to)+'&group_by='+encodeURIComponent($('reportGroup').value)+'&limit=100';
+}
+function setText(id,v){ const el=$(id); if(el) el.textContent=(v===undefined||v===null)?'—':String(v); }
+function rupiah(v){ return 'Rp '+Number(v||0).toLocaleString('id-ID'); }
+function renderReportChart(view,data){
+  if(!window.Chart) return;
+  window._charts=window._charts||{};
+  const key='report-'+view;
+  if(window._charts[key]){ window._charts[key].destroy(); delete window._charts[key]; }
+  const id=view==='laporan-penginapan'?'lpChart':view==='laporan-bus'?'lbChart':view==='laporan-parkir'?'lkChart':'pfChart';
+  const ctx=$(id); if(!ctx) return;
+  const rows=data||[];
+  const labels=rows.map(r=>r.key||'-');
+  const nominal=rows.map(r=>Number(r.nominal||r.total_nominal||0));
+  const type=(view==='laporan-bus')?'doughnut':'bar';
+  const ds=type==='doughnut'?{data:rows.map(r=>Number(r.total_entry||r.total||0)),backgroundColor:['#1e40af','#16a34a','#d97706','#dc2626','#7c3aed','#0891b2','#65a30d','#be123c']}
+    :{label:'Nominal',data:nominal,backgroundColor:'#1e40af'};
+  window._charts[key]=new Chart(ctx,{type:type,data:{labels:labels,datasets:[ds]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:type==='bar'?{y:{beginAtZero:true}}:{}}});
+}
+function renderReportRows(view,rows){
+  const id=view==='laporan-penginapan'?'lpRows':view==='laporan-bus'?'lbRows':view==='laporan-parkir'?'lkRows':'pfRows';
+  const tb=$(id); if(!tb) return;
+  if(!rows.length){ tb.innerHTML='<tr><td colspan="8" class="dim">belum ada data</td></tr>'; return; }
+  tb.innerHTML=rows.map(r=>{
+    if(view==='laporan-penginapan') return '<tr><td>'+esc(r.key)+'</td><td>'+rupiah(r.nominal)+'</td><td>'+r.total+'</td></tr>';
+    if(view==='laporan-bus') return '<tr><td>'+esc(r.key)+'</td><td>'+r.total_entry+'</td><td>'+r.total_lunas+'</td><td>'+r.total_gratis_24j+'</td><td>'+rupiah(r.total_nominal)+'</td></tr>';
+    if(view==='laporan-parkir') return '<tr><td>'+esc(r.key)+'</td><td>'+r.total_entry+'</td><td>'+r.total_lunas+'</td><td>'+r.total_gratis_24j+'</td><td>'+rupiah(r.total_nominal)+'</td><td>'+Math.round(r.rata_durasi_menit||0)+' menit</td></tr>';
+    return '<tr><td>'+esc(r.date||'')+'</td><td>'+esc(r.method||'')+'</td><td>'+esc(r.uri||'')+'</td><td>'+esc(r.response_code||'')+'</td></tr>';
+  }).join('');
+}
+async function fetchReportView(view){
+  try{
+    if(view==='performa'){
+      const d=await api('/activity/logs?limit=100');
+      const rows=d.data||[];
+      const ok=rows.filter(x=>x.response_code>=200&&x.response_code<300).length;
+      const err=rows.filter(x=>x.response_code>=400).length;
+      setText('lpPendapatan',''); setText('lpTamu','');
+      renderReportChart(view,[{key:'Sukses',total:ok},{key:'Gagal',total:err}]);
+      renderReportRows(view,rows.slice(0,30));
+      return;
+    }
+    const ep=reportEndpoint(view); if(!ep) return;
+    const d=await api(ep+reportQuery());
+    const s=d.data&&d.data.summary?d.data.summary:{};
+    const rows=(d.data&&d.data.data)||[];
+    if(view==='laporan-penginapan'){
+      setText('lpPendapatan',rupiah(s.total_pendapatan_lunas));
+      setText('lpTamu',s.total_tamu); setText('lpCheckin',s.total_checkin);
+      setText('lpOkupansi',(s.okupansi_persen||0)+'%');
+    } else if(view==='laporan-bus'){
+      setText('lbEntry',s.total_entry); setText('lbLunas',s.total_lunas);
+      setText('lbGratis',s.total_gratis_24j); setText('lbNominal',rupiah(s.total_nominal));
+    } else if(view==='laporan-parkir'){
+      setText('lkEntry',s.total_entry); setText('lkLunas',s.total_lunas);
+      setText('lkHari',s.total_hari_mengendap); setText('lkNominal',rupiah(s.total_nominal));
+    }
+    renderReportChart(view,rows);
+    renderReportRows(view,rows);
+  }catch(e){ setBanner('Gagal memuat laporan: '+e.message,true); }
+}
+async function downloadReport(format){
+  const view=window._currentView||'';
+  const ep=reportEndpoint(view); if(!ep) return;
+  try{
+    const r=await fetch(ep+reportQuery()+'&format='+format,{headers:{'Authorization':'Bearer '+token}});
+    if(!r.ok) throw new Error(await r.text());
+    const blob=await r.blob();
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download='laporan-'+view+'.'+format; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }catch(e){ setBanner('Gagal ekspor: '+e.message,true); }
+}
+function initReportUI(){
+  const now=new Date();
+  if($('reportFrom')) $('reportFrom').value=isoDay(new Date(now.getTime()-30*86400000));
+  if($('reportTo')) $('reportTo').value=isoDay(now);
+  const apply=$('btnApplyReport'); if(apply) apply.addEventListener('click',()=>fetchReportView(window._currentView||'dashboard'));
+  const csv=$('btnExportCsv'); if(csv) csv.addEventListener('click',()=>downloadReport('csv'));
+  const xls=$('btnExportXlsx'); if(xls) xls.addEventListener('click',()=>downloadReport('xlsx'));
+  const grp=$('reportGroup'); if(grp) grp.addEventListener('change',()=>fetchReportView(window._currentView||'dashboard'));
+}
+initReportUI();
+</script>
   </div>
 </div>
 </div>

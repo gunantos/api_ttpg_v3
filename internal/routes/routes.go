@@ -41,6 +41,9 @@ func RegisterRoutes(r *gin.Engine, mainDB *gorm.DB, mongoClient *mongo.Client) {
 	r.GET("/bus/receipt/:id", handler.BusReceipt)
 	r.POST("/bus/webhooks/payment", handler.BusWebhookPayment)
 	r.POST("/bus/webhooks/aino", handler.BusWebhookAino)
+	r.GET("/bus/parkir/receipt/:id", handler.ParkirReceipt)
+	r.POST("/bus/parkir/webhooks/payment", handler.ParkirWebhookPayment)
+	r.POST("/bus/parkir/webhooks/aino", handler.ParkirWebhookAino)
 
 	apiKeyAuth := r.Group("", auth.AuthMiddleware())
 	apiKeyAuth.GET("/activity/logs", handler.ListActivityLogs)
@@ -79,6 +82,22 @@ func RegisterRoutes(r *gin.Engine, mainDB *gorm.DB, mongoClient *mongo.Client) {
 	apiKeyAuth.GET("/bus/status/:nopol", handler.BusStatusByNopol)
 	apiKeyAuth.POST("/bus/camera/capture", handler.BusCameraCapture)
 	apiKeyAuth.GET("/bus/reports/retribusi", handler.BusReportRetribusi)
+
+	apiKeyAuth.POST("/bus/parkir/entries/start", handler.ParkirEntryStart)
+	apiKeyAuth.POST("/bus/parkir/gate/scan", handler.ParkirScan)
+	apiKeyAuth.POST("/bus/parkir/entries/:id/scan", handler.ParkirScan)
+	apiKeyAuth.POST("/bus/parkir/entries/:id/exit", handler.ParkirExit)
+	apiKeyAuth.POST("/bus/parkir/entries/:id/pay/cash", handler.ParkirPayCash)
+	apiKeyAuth.POST("/bus/parkir/entries/:id/pay/qris", handler.ParkirPayQRIS)
+	apiKeyAuth.POST("/bus/parkir/entries/:id/pay/query", handler.ParkirPayQuery)
+	apiKeyAuth.PUT("/bus/parkir/entries/:id/nopol", handler.ParkirUpdateNopol)
+	apiKeyAuth.GET("/bus/parkir/entries", handler.ParkirEntryList)
+	apiKeyAuth.GET("/bus/parkir/entries/:id", handler.ParkirEntryGet)
+	apiKeyAuth.GET("/bus/parkir/entries/:id/photos/:kind", handler.ParkirEntryPhoto)
+	apiKeyAuth.GET("/bus/parkir/payments", handler.ParkirPayments)
+	apiKeyAuth.GET("/bus/parkir/status/:nopol", handler.ParkirStatus)
+	apiKeyAuth.GET("/bus/parkir/gate/:id/events", handler.ParkirGateEvents)
+	apiKeyAuth.GET("/bus/parkir/reports/retribusi", handler.ParkirReport)
 
 	apiKeyAuth.GET("/pusdatin/kedatangan", handler.PusdatinKedatangan)
 	apiKeyAuth.GET("/pusdatin/keberangkatan", handler.PusdatinKeberangkatan)
@@ -499,6 +518,7 @@ func RegisterRoutes(r *gin.Engine, mainDB *gorm.DB, mongoClient *mongo.Client) {
 	peng.GET("/payment-gateway", handler.GetPaymentGateway)
 
 	peng.GET("/room-histories", handler.ListRoomHistories)
+	peng.GET("/reports/summary", handler.PenginapanReport)
 }
 
 func splitMulti(s string) []string {

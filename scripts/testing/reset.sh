@@ -4,6 +4,8 @@ docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg -e "TR
 docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 -e "CREATE DATABASE IF NOT EXISTS ttpg_bus_masuk; GRANT ALL PRIVILEGES ON ttpg_bus_masuk.* TO 'api2'@'%'" 2>/dev/null
 docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg_bus_masuk < $(dirname "$0")/../../migrations/mysql/026_create_ttpg_bus_masuk.sql 2>/dev/null
 docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg_bus_masuk < $(dirname "$0")/../../migrations/mysql/028_add_bus_entries_po.sql 2>/dev/null || true
+docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg_bus_masuk < $(dirname "$0")/../../migrations/mysql/029_create_parkir_tables.sql 2>/dev/null || true
+docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg_bus_masuk -e "DELETE FROM parkir_entries; DELETE FROM parkir_payments; DELETE FROM parkir_gate_events;" 2>/dev/null || true
 docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg_bus_masuk -e "DELETE FROM bus_entries; DELETE FROM bus_payments; DELETE FROM bus_configs; DELETE FROM bus_gate_events; ALTER TABLE bus_entries MODIFY terdaftar TINYINT(1) NOT NULL DEFAULT 0;" 2>/dev/null
 docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg_bus_masuk -e "INSERT INTO bus_configs (key_configs,value_configs,created_at,updated_at) VALUES ('tarif','10000',NOW(),NOW()),('mode_24j','rolling',NOW(),NOW()) ON DUPLICATE KEY UPDATE value_configs=VALUES(value_configs)" 2>/dev/null
 docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg -e "DROP TABLE IF EXISTS bus_payments; DROP TABLE IF EXISTS emonyd; DROP TABLE IF EXISTS tbl_bus; DROP TABLE IF EXISTS terminal_trayek_main;" 2>/dev/null
@@ -28,6 +30,7 @@ SET @u = (SELECT id FROM user WHERE username='pusdatin');
 DELETE FROM access WHERE user_id=@u;
 INSERT INTO access (user_id,id_api,block,allow,create_time,update_time) VALUES (@u, CONCAT(@r1,';',@r2),'n','y',NOW(),NOW());" 2>/dev/null
 docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg_penginapan < $(dirname "$0")/../../migrations/mysql/002_create_ttpg_penginapan.sql 2>/dev/null
+for m in 024_upgrade_payments_aino.sql 025_upgrade_payments_qr_string.sql; do docker exec -i -e MYSQL_PWD=root ttpg-mysql mysql -uroot -h127.0.0.1 ttpg_penginapan < $(dirname "$0")/../../migrations/mysql/$m 2>/dev/null || true; done
 docker exec -i ttpg-mongo mongosh --quiet ttpg --eval '
   db.boarding.deleteMany({ticket_id:/^(T001|MB-)/});
   db.boardingpass.deleteMany({ticket_id:"T001"});
