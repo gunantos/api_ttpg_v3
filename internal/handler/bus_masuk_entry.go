@@ -317,3 +317,64 @@ func BusGateEvents(c *gin.Context) {
 	}
 	response.Success(c, http.StatusOK, "Log gate", rows, nil)
 }
+
+func BusEntryUpdateNopol(c *gin.Context) {
+	if db.BusDB == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Database bus masuk belum tersedia", nil)
+		return
+	}
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "id tidak valid", nil)
+		return
+	}
+	var req struct {
+		Nopol string `json:"nopol" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "nopol wajib diisi", nil)
+		return
+	}
+	nopolBaru := strings.ToUpper(strings.TrimSpace(req.Nopol))
+	if len(nopolBaru) < 3 {
+		response.Error(c, http.StatusBadRequest, "nopol terlalu pendek", nil)
+		return
+	}
+	entry, err := busEntryByID(id)
+	if err != nil {
+		response.Error(c, http.StatusNotFound, "Entry tidak ditemukan", nil)
+		return
+	}
+	nopolLama := entry.Nopol
+	snap, err := busLookup(nopolBaru)
+	terdaftar := err == nil && snap != nil
+	updates := map[string]any{
+		"nopol": nopolBaru, "sumber_nopol": "manual",
+		"terdaftar": terdaftar, "keterangan": "",
+		"id_bus": nil, "id_po": "", "asal_id": nil, "asal": "",
+		"tujuan_id": nil, "tujuan": "", "trayek_main_id": nil, "trayek_kode": "",
+	}
+	if terdaftar {
+		updates["id_bus"] = snap.IDBus
+		updates["id_po"] = snap.IDPO
+		updates["asal_id"] = snap.AsalID
+		updates["asal"] = snap.Asal
+		updates["tujuan_id"] = snap.TujuanID
+		updates["tujuan"] = snap.Tujuan
+		updates["trayek_main_id"] = snap.TrayekID
+		updates["trayek_kode"] = snap.TrayekKode
+	} else {
+		updates["keterangan"] = "tidak terdaftar"
+	}
+	if err := db.BusDB.Model(&models.BusEntry{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+		response.Error(c, http.StatusInternalServerError, "Gagal mengubah nopol", nil)
+		return
+	}
+	busLogEvent(id, "edit_nopol", entry.TokenQR, nopolLama+" -> "+nopolBaru)
+	updated, _ := busEntryByID(id)
+	response.Success(c, http.StatusOK, "Nopol berhasil dikoreksi", gin.H{
+		"entry_id": id, "nopol_lama": nopolLama, "nopol_baru": nopolBaru,
+		"terdaftar": terdaftar, "keterangan": updated.Keterangan,
+		"asal": updated.Asal, "tujuan": updated.Tujuan, "id_po": updated.IDPO,
+	}, nil)
+}

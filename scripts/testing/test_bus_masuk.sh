@@ -66,6 +66,12 @@ ja "  tidak butuh bayar" "d['data']['butuh_bayar'] == False"
 req "Entry nopol tak terdaftar" POST /bus/entries/start 200 -H 'Content-Type: application/json' -d '{"nopol":"B 9999 ZZZ","petugas":"uji"}'
 ja "  terdaftar false" "d['data']['terdaftar'] == False"
 ja "  keterangan" "d['data']['keterangan'] == 'tidak terdaftar'"
+ID_UNREG=$(field entry_id)
+req "Koreksi nopol" PUT /bus/entries/$ID_UNREG/nopol 200 -H 'Content-Type: application/json' -d '{"nopol":"b 1234 abc"}'
+ja "  nopol baru" "d['data']['nopol_baru'] == 'B 1234 ABC'"
+ja "  jadi terdaftar" "d['data']['terdaftar'] == True"
+ja "  snapshot PO" "d['data']['asal'] == 'Jakarta' and d['data']['id_po'] == 'PO001'"
+req "Koreksi nopol kosong" PUT /bus/entries/$ID_UNREG/nopol 400 -H 'Content-Type: application/json' -d '{"nopol":""}'
 
 req "Set mode calendar" POST /bus/config 200 -H 'Content-Type: application/json' -d '{"key_configs":"mode_24j","value_configs":"calendar"}'
 req "Entry mode calendar" POST /bus/entries/start 200 -H 'Content-Type: application/json' -d '{"nopol":"B 1234 ABC","petugas":"uji"}'

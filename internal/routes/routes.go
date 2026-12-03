@@ -69,6 +69,7 @@ func RegisterRoutes(r *gin.Engine, mainDB *gorm.DB, mongoClient *mongo.Client) {
 	apiKeyAuth.POST("/bus/entries/:id/pay/query", handler.BusPayQuery)
 	apiKeyAuth.GET("/bus/entries", handler.BusEntryList)
 	apiKeyAuth.GET("/bus/entries/:id", handler.BusEntryGet)
+	apiKeyAuth.PUT("/bus/entries/:id/nopol", handler.BusEntryUpdateNopol)
 	apiKeyAuth.GET("/bus/entries/:id/photos/:kind", handler.BusEntryPhoto)
 	apiKeyAuth.POST("/bus/gate/scan", handler.BusGateScan)
 	apiKeyAuth.GET("/bus/gate/:id/events", handler.BusGateEvents)

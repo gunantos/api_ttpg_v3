@@ -78,6 +78,7 @@ Sumber kebenaran route: `internal/routes/routes.go`. **Update file ini setiap ad
 | POST | `/bus/entries/:id/pay/cash`, `/pay/qris`, `/pay/query` | JWT — pembayaran tunai / QRIS AINO / inquiry |
 | GET | `/bus/entries[/:id]`, `/bus/payments`, `/bus/status/:nopol`, `/bus/gate/:id/events` | JWT — monitoring bus masuk |
 | GET | `/bus/entries/:id/photos/:kind` | JWT — foto `anpr`/`body` (fetch-blob) |
+| PUT | `/bus/entries/:id/nopol` | JWT — koreksi nopol + re-snapshot PO/trayek & log `edit_nopol` |
 | GET/POST | `/bus/config` | JWT — config tarif, mode 24 jam, AINO, kamera, gate |
 | POST | `/bus/camera/capture` | JWT — uji tangkapan kamera |
 | GET | `/bus/reports/retribusi` | JWT — laporan retribusi (filter tanggal/nopol/PO/trayek/status + `group_by` + pagination) |
@@ -530,6 +531,10 @@ GET  /bus/entries/:id/photos/anpr    (JWT, bytes gambar)
 ### Config
 
 `POST /bus/config` dengan `{"key_configs":"tarif","value_configs":"10000"}` (upsert). Key penting: `tarif`, `mode_24j`, `payment_gateway`, `aino_*`, `payment_gateway_callback_url`, `gate_open_url`, `gate_token`, `hikvision_anpr_url`, `hikvision_anpr_user`, `hikvision_anpr_pass`, `hikvision_anpr_photo_url`, `hikvision_body_photo_url`, `hikvision_body_user`, `hikvision_body_pass`, `hikvision_body_rtsp_url`, `*_rtsp_user/pass`. `GET /bus/config` merahasiakan nilai key yang mengandung `secret`/`password`/`pass`/`token`/`api_key`/`rtsp` menjadi `[REDACTED]`.
+
+### Koreksi nopol
+
+`PUT /bus/entries/:id/nopol` dengan body `{"nopol":"B 1234 ABC"}` — dipakai bila ANPR salah baca. Nopol di-uppercase, `sumber_nopol` diubah ke `manual`, lookup `tbl_bus` diulang untuk menyegar snapshot `id_bus`/`id_po`/`asal`/`tujuan`/`trayek` (atau `terdaftar=false` + keterangan `tidak terdaftar`), dan event `edit_nopol` (`lama -> baru`) dicatat di `bus_gate_events`. Error: `400` nopol kosong/terlalu pendek, `404` entry tidak ditemukan.
 
 ### Laporan retribusi
 

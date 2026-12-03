@@ -373,6 +373,7 @@ Hanya mengisi `jam_keluar` + `status=keluar`; **tidak ada pemotongan biaya**. Er
 |---|---|---|---|
 | `GET /bus/entries` | JWT | `nopol` (LIKE), `status`, `status_bayar`, `limit` (1–200, default 20) | Array entry terbaru |
 | `GET /bus/entries/:id` | JWT | `id` | `{entry, payments}` |
+| `PUT /bus/entries/:id/nopol` | JWT | body `{"nopol":"..."}` | Koreksi nopol + re-snapshot PO/trayek/asal/tujuan; `sumber_nopol` jadi `manual`, event `edit_nopol` tercatat |
 | `GET /bus/entries/:id/photos/:kind` | JWT | `kind` = `anpr`\|`body` | Bytes gambar (`Cache-Control: private`) |
 | `GET /bus/payments` | JWT | `id_entry` | Array payment (maks 100) |
 | `GET /bus/status/:nopol` | JWT | nopol (encode spasi `%20`) | Entry terakhir + jam/status |
@@ -392,7 +393,23 @@ curl -s 'http://localhost:3082/bus/entries/1/photos/anpr' -H 'X-API-Key: 12345' 
 curl -s -X POST http://localhost:3082/bus/camera/capture -H 'X-API-Key: 12345'
 ```
 
-### 4.11 Laporan retribusi — `GET /bus/reports/retribusi`
+### 4.11 Koreksi nopol — `PUT /bus/entries/:id/nopol`
+
+Dipakai bila hasil ANPR salah / nopol perlu diubah petugas. Body `{"nopol":"b 1234 abc"}` (di-uppercase). Server:
+- mengubah `nopol`, `sumber_nopol = "manual"`;
+- mengulang lookup `tbl_bus` — bila ketemu, `id_bus`, `id_po`, `asal(_id)`, `tujuan(_id)`, `trayek(_id)` di-snapshot ulang; bila tidak, `terdaftar=false`, `keterangan="tidak terdaftar"`;
+- mencatat event `edit_nopol` dengan format `"nopolLama -> nopolBaru"` di `bus_gate_events`.
+
+```bash
+curl -s -X PUT http://localhost:3082/bus/entries/65/nopol \
+  -H 'X-API-Key: 12345' -H 'Content-Type: application/json' \
+  -d '{"nopol":"B 1234 ABC"}'
+# {"success":true,"data":{"nopol_lama":"B 9999 ZZZ","nopol_baru":"B 1234 ABC","terdaftar":true,"asal":"Jakarta",...}}
+```
+
+Error: `400` nopol kosong/terlalu pendek, `404` entry tidak ditemukan, `503` DB belum tersedia.
+
+### 4.12 Laporan retribusi — `GET /bus/reports/retribusi`
 
 Laporan agregat dari `bus_entries` + pembayaran `lunas`. Filter & pengelompokan:
 
