@@ -17,6 +17,7 @@ import (
 
 type busSnapshot struct {
 	IDBus       int
+	IDPO        string
 	Nopol       string
 	AsalID      int
 	Asal        string
@@ -32,7 +33,7 @@ func busLookup(nopol string) (*busSnapshot, error) {
 	}
 	var s busSnapshot
 	err := db.DB.QueryRow(`
-		SELECT b.id_bus, b.nopol,
+		SELECT b.id_bus, COALESCE(b.id_po,''), b.nopol,
 		       COALESCE(t.asal,0), COALESCE(ta.tujuan,''),
 		       COALESCE(t.tujuan,0), COALESCE(tu.tujuan,''),
 		       COALESCE(t.id,0), COALESCE(t.kode_trayek,'')
@@ -41,7 +42,7 @@ func busLookup(nopol string) (*busSnapshot, error) {
 		LEFT JOIN tbl_tujuan ta ON ta.id_tujuan = t.asal
 		LEFT JOIN tbl_tujuan tu ON tu.id_tujuan = t.tujuan
 		WHERE b.nopol = ? LIMIT 1`, nopol).
-		Scan(&s.IDBus, &s.Nopol, &s.AsalID, &s.Asal, &s.TujuanID, &s.Tujuan, &s.TrayekID, &s.TrayekKode)
+		Scan(&s.IDBus, &s.IDPO, &s.Nopol, &s.AsalID, &s.Asal, &s.TujuanID, &s.Tujuan, &s.TrayekID, &s.TrayekKode)
 	if err != nil {
 		return nil, err
 	}
@@ -138,10 +139,10 @@ func BusEntryStart(c *gin.Context) {
 	terdaftar := err == nil && snap != nil
 	keterangan := ""
 	var idBus, asalID, tujuanID, trayekID *int
-	asal, tujuan, trayekKode := "", "", ""
+	asal, tujuan, trayekKode, idPO := "", "", "", ""
 	if terdaftar {
 		idBus, asalID, tujuanID, trayekID = &snap.IDBus, &snap.AsalID, &snap.TujuanID, &snap.TrayekID
-		asal, tujuan, trayekKode = snap.Asal, snap.Tujuan, snap.TrayekKode
+		asal, tujuan, trayekKode, idPO = snap.Asal, snap.Tujuan, snap.TrayekKode, snap.IDPO
 	} else {
 		keterangan = "tidak terdaftar"
 	}
@@ -153,7 +154,7 @@ func BusEntryStart(c *gin.Context) {
 	}
 	now := time.Now().In(busWIB())
 	entry := models.BusEntry{
-		IDBus: idBus, Nopol: nopol, AINopol: ai, SumberNopol: sumber,
+		IDBus: idBus, IDPO: idPO, Nopol: nopol, AINopol: ai, SumberNopol: sumber,
 		Terdaftar: &terdaftar, Keterangan: keterangan,
 		AsalID: asalID, Asal: asal, TujuanID: tujuanID, Tujuan: tujuan,
 		TrayekMainID: trayekID, TrayekKode: trayekKode,

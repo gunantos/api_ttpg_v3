@@ -80,6 +80,7 @@ Sumber kebenaran route: `internal/routes/routes.go`. **Update file ini setiap ad
 | GET | `/bus/entries/:id/photos/:kind` | JWT — foto `anpr`/`body` (fetch-blob) |
 | GET/POST | `/bus/config` | JWT — config tarif, mode 24 jam, AINO, kamera, gate |
 | POST | `/bus/camera/capture` | JWT — uji tangkapan kamera |
+| GET | `/bus/reports/retribusi` | JWT — laporan retribusi (filter tanggal/nopol/PO/trayek/status + `group_by` + pagination) |
 | GET | `/pusdatin/kedatangan` | JWT — API key khusus pusdatin; kedatangan bus (`terminal_retribusi`) |
 | GET | `/pusdatin/keberangkatan` | JWT — API key khusus pusdatin; keberangkatan bus (`terminal_jadwal`) |
 | GET | `/bus/receipt/:id` | Public — struk 88mm + QR token |
@@ -528,7 +529,15 @@ GET  /bus/entries/:id/photos/anpr    (JWT, bytes gambar)
 
 ### Config
 
-`POST /bus/config` dengan `{"key_configs":"tarif","value_configs":"10000"}` (upsert). Key penting: `tarif`, `mode_24j`, `payment_gateway`, `aino_*`, `payment_gateway_callback_url`, `gate_open_url`, `gate_token`, `hikvision_anpr_url`, `hikvision_anpr_user`, `hikvision_anpr_pass`, `hikvision_anpr_photo_url`, `hikvision_body_photo_url`, `hikvision_body_user`, `hikvision_body_pass`. `GET /bus/config` merahasiakan nilai key yang mengandung `secret`/`password`/`token`/`api_key` menjadi `[REDACTED]`.
+`POST /bus/config` dengan `{"key_configs":"tarif","value_configs":"10000"}` (upsert). Key penting: `tarif`, `mode_24j`, `payment_gateway`, `aino_*`, `payment_gateway_callback_url`, `gate_open_url`, `gate_token`, `hikvision_anpr_url`, `hikvision_anpr_user`, `hikvision_anpr_pass`, `hikvision_anpr_photo_url`, `hikvision_body_photo_url`, `hikvision_body_user`, `hikvision_body_pass`, `hikvision_body_rtsp_url`, `*_rtsp_user/pass`. `GET /bus/config` merahasiakan nilai key yang mengandung `secret`/`password`/`pass`/`token`/`api_key`/`rtsp` menjadi `[REDACTED]`.
+
+### Laporan retribusi
+
+```http
+GET /bus/reports/retribusi?tanggal_from=2026-11-27&tanggal_to=2026-11-30&group_by=metode&page=1&limit=100
+```
+
+Filter: `tanggal_from`, `tanggal_to` (`YYYY-MM-DD`, inclusive), `nopol`, `id_po`, `trayek_id`, `status_bayar`. `group_by`: `nopol` (default), `po`, `trayek`, `metode`, `status`, `none`. Respons: `data.summary` (`total_entry`, `total_lunas`, `total_gratis_24j`, `total_belum_bayar`, `total_nominal`) dan `data.data` (baris per grup dengan field sama + `key`), serta `pagination` (total = jumlah grup). `id_po` di-**snapshot** ke `bus_entries` saat entry (migration `028_add_bus_entries_po.sql`) — tidak di-JOIN lintas DB.
 
 ---
 

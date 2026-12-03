@@ -55,7 +55,7 @@ MONGO_URI='mongodb://127.0.0.1:27017' ./ttpg_server &
 | `test_env_flags.sh` | 5 assert: `BYPASS=true`, `LIST_ID_CARD`, kembali normal (restart server) |
 | `test_penginapan.sh` | 174 assert: configs/lookups, master lokasi/kamar/layout (termasuk field turunan `available`), check-in (lunas/pending/alokasi/kapasitas/maintenance), summary lunas, foto KTP (upload valid/non-gambar/tanpa file, GET image + content-type, detail `ktp_photo`, GET 404 tanpa foto, delete → null), payment manual/void, checkout, pindah kamar, histories, guard delete, struk pembayaran (public + autoprint + 404), QRIS (404 belum dikonfigurasi → config → 200 payload), payment gateway midtrans/xendit QRIS (mock server lokal `python3` port 18080: charge → qr_string, idempoten, webhook valid/salah signature → lunas, amount mismatch → 403, unknown external_id → 404, EXPIRED → tetap pending, NOT_CONFIGURED), **hold pembayaran cash** (section K: config `payment_hold_minutes=1`, backdate `created_at` via SQL, poll ≤90s → payment batal + auto check-out + kamar available + history note) |
 | `test_ws.sh` | 14 assert: auth `/ws` (401 tanpa/salah token), koneksi client, event `room` (status change), event `occupancy` + `guest` (check-in) — build test client otomatis dari `wsclient/` |
-| `test_bus_masuk.sh` | 37 assert (port **3082**, env `BUS_DSN` lokal): entry bus terdaftar + snapshot asal/tujuan, bayar tunai, push sukses emoney via webhook, scan gate valid/salah, exit, 3 mode 24 jam (rolling/calendar/setiap_masuk), nopol tidak terdaftar, status/payments/log gate, struk 88mm public |
+| `test_bus_masuk.sh` | 46 assert (port **3082**, env `BUS_DSN` lokal): entry bus terdaftar + snapshot asal/tujuan/PO, bayar tunai, push sukses emoney via webhook, scan gate valid/salah, exit, 3 mode 24 jam (rolling/calendar/setiap_masuk), nopol tidak terdaftar, status/payments/log gate, struk 88mm public, laporan retribusi (group nopol/po/metode + validasi parameter) |
 | `test_pusdatin.sh` | 35 assert (port **3082**): 401 tanpa/salah key, 200 user pusdatin, field flat (`id_po`,`nama_po`,`trayek_id`,`asal`,`tujuan`,`nopol`) tanpa objek `po`/`trayek`/`bus`, filter tanggal_from/to/id_po/trayek_id/nopol, pagination, field khusus keberangkatan (`jadwal`,`gate`), validasi parameter, superkey |
 
 ```bash
@@ -66,7 +66,7 @@ MONGO_URI='mongodb://127.0.0.1:27017' ./ttpg_server &
 ./reset.sh && ./test_ws.sh           # ekspektasi: TOTAL: PASS=14 FAIL=0
 
 # Bus masuk: jalankan server kedua di port 3082 dengan BUS_DSN lokal (lihat docs/bus-masuk.md §10)
-./reset.sh && BASE=http://127.0.0.1:3082 ./test_bus_masuk.sh   # ekspektasi: PASS=37 FAIL=0
+./reset.sh && BASE=http://127.0.0.1:3082 ./test_bus_masuk.sh   # ekspektasi: PASS=46 FAIL=0
 ./reset.sh && BASE=http://127.0.0.1:3082 ./test_pusdatin.sh    # ekspektasi: PASS=35 FAIL=0
 ```
 

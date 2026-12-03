@@ -380,6 +380,7 @@ Hanya mengisi `jam_keluar` + `status=keluar`; **tidak ada pemotongan biaya**. Er
 | `GET /bus/config` | JWT | — | Array `{key_configs,value_configs}` — nilai `aino_secret_key`, `gate_token`, `*_secret` ditampilkan sebagai `[REDACTED]` |
 | `POST /bus/config` | JWT | body `{key_configs,value_configs}` | Upsert config by key |
 | `POST /bus/camera/capture` | JWT | — | `{ai_nopol,nopol_photo,bus_photo,anpr_error,body_error}` |
+| `GET /bus/reports/retribusi` | JWT | `tanggal_from`, `tanggal_to`, `nopol`, `id_po`, `trayek_id`, `status_bayar`, `group_by`, `page`, `limit` | Ringkasan + baris per grup, `pagination` |
 | `GET /bus/receipt/:id` | Public | `?autoprint=1` | HTML struk 88mm |
 
 Contoh:
@@ -390,6 +391,37 @@ curl -s 'http://localhost:3082/bus/status/B%201234%20ABC' -H 'X-API-Key: 12345'
 curl -s 'http://localhost:3082/bus/entries/1/photos/anpr' -H 'X-API-Key: 12345' -o anpr.jpg
 curl -s -X POST http://localhost:3082/bus/camera/capture -H 'X-API-Key: 12345'
 ```
+
+### 4.11 Laporan retribusi — `GET /bus/reports/retribusi`
+
+Laporan agregat dari `bus_entries` + pembayaran `lunas`. Filter & pengelompokan:
+
+| Parameter | Tipe | Keterangan |
+|---|---|---|
+| `tanggal_from` | `YYYY-MM-DD` | Filter `jam_masuk >= tanggal 00:00:00` (WIB) |
+| `tanggal_to` | `YYYY-MM-DD` | Filter `jam_masuk < hari berikutnya 00:00:00` (inclusive) |
+| `nopol` | string | Filter nopol exact (uppercase) |
+| `id_po` | string | Filter PO hasil snapshot saat entry |
+| `trayek_id` | int > 0 | Filter trayek |
+| `status_bayar` | string | `belum_bayar` / `gratis_24j` / `lunas` |
+| `group_by` | `nopol` (default) / `po` / `trayek` / `metode` / `status` / `none` | Pengelompokan baris; `none` = satu baris total |
+| `page`, `limit` | int | `page` ≥ 1 (default 1), `limit` 1–1000 (default 100) |
+
+Ringkasan (`summary`): `total_entry`, `total_lunas`, `total_gratis_24j`, `total_belum_bayar`, `total_nominal` (rupiah, dari payment `lunas`). Tiap baris memuat field yang sama dengan `key` (nilai grup). `pagination.total` = jumlah grup, bukan jumlah entry.
+
+```bash
+curl -s 'http://localhost:3082/bus/reports/retribusi?tanggal_from=2026-11-27&tanggal_to=2026-11-30&group_by=metode&limit=10' -H 'X-API-Key: 12345'
+```
+
+```json
+{"success":true,"message":"Laporan retribusi bus","data":{
+ "group_by":"metode",
+ "summary":{"total_entry":527,"total_lunas":36,"total_gratis_24j":0,"total_belum_bayar":491,"total_nominal":36000},
+ "data":[{"key":"tunai","total_entry":36,"total_lunas":36,"total_gratis_24j":0,"total_belum_bayar":0,"total_nominal":36000}]},
+ "pagination":{"page":1,"limit":10,"total":3,"total_pages":1}}
+```
+
+Error: `400` untuk format tanggal salah, `group_by` tidak dikenal, atau `page`/`limit` invalid; `503` bila DB bus belum tersedia.
 
 ---
 

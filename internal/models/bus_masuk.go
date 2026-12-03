@@ -5,6 +5,7 @@ import "time"
 type BusEntry struct {
 	ID            int        `gorm:"primaryKey;column:id;type:int(11);autoIncrement" json:"id"`
 	IDBus         *int       `gorm:"column:id_bus;type:int(11)" json:"id_bus"`
+	IDPO          string     `gorm:"column:id_po;size:50" json:"id_po"`
 	Nopol         string     `gorm:"column:nopol;size:20;not null;index:idx_bus_entries_nopol" json:"nopol"`
 	AINopol       string     `gorm:"column:ai_nopol;size:20" json:"ai_nopol"`
 	SumberNopol   string     `gorm:"column:sumber_nopol;size:10;default:'manual'" json:"sumber_nopol"`

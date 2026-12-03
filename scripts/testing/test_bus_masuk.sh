@@ -82,5 +82,15 @@ req "Daftar pembayaran" GET /bus/payments 200
 public "Struk 88mm public" GET /bus/receipt/$ID1 200
 if grep -q "DISHUB PROVINSI DKI JAKARTA" /tmp/opencode/bus_last.html && grep -q "Bukti Pembayaran Retribusi Bus" /tmp/opencode/bus_last.html; then PASS=$((PASS+1)); echo "OK  header struk"; else FAIL=$((FAIL+1)); echo "FAIL header struk"; fi
 
+req "Laporan retribusi" GET /bus/reports/retribusi 200
+ja "  summary ada" "d['data']['summary']['total_entry'] >= 5 and d['data']['group_by'] == 'nopol'"
+ja "  baris nopol" "any(r['key'] == 'B 1234 ABC' for r in d['data']['data'])"
+req "Laporan group po" GET "/bus/reports/retribusi?group_by=po" 200
+ja "  group po" "d['data']['group_by'] == 'po'"
+req "Laporan group metode" GET "/bus/reports/retribusi?group_by=metode" 200
+ja "  metode tunai" "any(r['key'] == 'tunai' for r in d['data']['data'])"
+req "Laporan filter tanggal invalid" GET "/bus/reports/retribusi?tanggal_from=01-12-2026" 400
+req "Laporan group invalid" GET "/bus/reports/retribusi?group_by=asal" 400
+
 echo "=== Hasil: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" -eq 0 ]
