@@ -194,17 +194,26 @@ func busCameraCaptureAll() (string, string, string) {
 	return ai, anpr, body
 }
 
+func busConfigFirst(keys ...string) string {
+	for _, key := range keys {
+		if v := strings.TrimSpace(busConfig(key)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func busRTSPURL() (string, error) {
-	raw := strings.TrimSpace(busConfig("hikvision_body_rtsp_url"))
+	raw := busConfigFirst("body_camera_rtsp_url", "hikvision_body_rtsp_url")
 	if raw == "" {
-		return "", fmt.Errorf("hikvision_body_rtsp_url belum dikonfigurasi")
+		return "", fmt.Errorf("body_camera_rtsp_url belum dikonfigurasi")
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
 		return "", err
 	}
-	user := strings.TrimSpace(busConfig("hikvision_body_rtsp_user"))
-	pass := strings.TrimSpace(busConfig("hikvision_body_rtsp_pass"))
+	user := busConfigFirst("body_camera_rtsp_user", "hikvision_body_rtsp_user")
+	pass := busConfigFirst("body_camera_rtsp_pass", "hikvision_body_rtsp_pass")
 	if user != "" {
 		u.User = url.UserPassword(user, pass)
 	}
