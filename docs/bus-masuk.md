@@ -507,7 +507,7 @@ Server yang memanggil kamera saat gate trigger; operator mengisi IP/user/pass ma
 | `hikvision_anpr_channel` | Channel MNPR, default `1` |
 | `hikvision_anpr_user` / `hikvision_anpr_pass` | Kredensial kamera (Digest auth) — **jangan** disimpan di repo |
 | `hikvision_anpr_photo_url`, `hikvision_body_photo_url`, `hikvision_body_user`, `hikvision_body_pass` | Fallback lama (URL JSON/snapshot dengan Basic auth) bila base URL ANPR tidak terisi |
-| `body_camera_rtsp_url` (alias lama: `hikvision_body_rtsp_url`) | URL RTSP **kamera body merek lain** (bukan Hikvision), cth `rtsp://172.23.10.117:554/snl/live/1/1`. Server mengambil **1 frame** memakai `ffmpeg` (`FFMPEG_PATH`, default `ffmpeg`, `-rtsp_transport tcp`) |
+| `body_camera_rtsp_url` (alias lama: `hikvision_body_rtsp_url`) | URL RTSP **kamera body merek lain** (bukan Hikvision), cth `rtsp://172.23.10.117:554/snl/live/1/1`. Server mengambil **1 frame** memakai `ffmpeg` (`FFMPEG_PATH`, fallback `ffmpeg`/`/usr/bin/ffmpeg`/`/usr/local/bin/ffmpeg`/`~/.local/bin/ffmpeg`, `-rtsp_transport tcp`) dan memprioritaskannya sebagai `bus_photo` (respons `body_method:"rtsp"`); bila gagal, fallback ke `detectionPicture` MNPR (`body_method:"mnpr"`) |
 | `body_camera_rtsp_user` / `body_camera_rtsp_pass` (alias: `hikvision_body_rtsp_*`) | Kredensial RTSP; disisipkan ke URL sebagai userinfo (`rtsp://user:pass@host/...`) |
 
 Respons MNPR berupa `multipart/mixed`: XML `EventNotificationAlert` dengan `<eventType>ANPR</eventType>` dan `<licensePlate>…`, plus gambar JPEG (`detectionPicture` = scene/body; bila ada gambar kedua bernama plate/closeup disimpan sebagai foto plat). Server otomatis menyimpan gambar ke `$UPLOAD_DIR/bus/{anpr,body}` dengan nama `<unix>_<rand8>.<ext>`.

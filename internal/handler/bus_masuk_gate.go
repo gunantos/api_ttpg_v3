@@ -128,10 +128,14 @@ func BusCameraCapture(c *gin.Context) {
 	}
 	hik, errHIK := busHIKCapture()
 	if errHIK == nil {
+		body, bodyMethod := hik.BodyPhoto, "mnpr"
+		if rtspBody, err := busBodyPhoto(); err == nil && rtspBody != "" {
+			body, bodyMethod = rtspBody, "rtsp"
+		}
 		response.Success(c, http.StatusOK, "Tangkapan kamera", gin.H{
 			"ai_nopol": hik.Nopol, "nopol_photo": hik.NopolPhoto,
-			"bus_photo": hik.BodyPhoto, "raw_status": hik.RawStatus,
-			"method": "mnpr",
+			"bus_photo": body, "body_method": bodyMethod,
+			"raw_status": hik.RawStatus, "method": "mnpr",
 		}, nil)
 		return
 	}

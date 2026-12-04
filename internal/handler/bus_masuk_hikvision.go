@@ -185,12 +185,16 @@ func busHIKCapture() (hikCapture, error) {
 }
 
 func busCameraCaptureAll() (string, string, string) {
+	ai, anpr, body := "", "", ""
 	if hik, err := busHIKCapture(); err == nil {
-		return hik.Nopol, hik.NopolPhoto, hik.BodyPhoto
+		ai, anpr, body = hik.Nopol, hik.NopolPhoto, hik.BodyPhoto
+	} else {
+		ai, _ = busCameraANPRJSON()
+		anpr, _ = busCameraPhoto("anpr", "hikvision_anpr_photo_url", "hikvision_anpr_user", "hikvision_anpr_pass")
 	}
-	ai, _ := busCameraANPRJSON()
-	anpr, _ := busCameraPhoto("anpr", "hikvision_anpr_photo_url", "hikvision_anpr_user", "hikvision_anpr_pass")
-	body, _ := busBodyPhoto()
+	if rtspBody, err := busBodyPhoto(); err == nil && rtspBody != "" {
+		body = rtspBody
+	}
 	return ai, anpr, body
 }
 
@@ -226,6 +230,14 @@ func busRTSPFrame() ([]byte, error) {
 		return nil, err
 	}
 	bin := os.Getenv("FFMPEG_PATH")
+	if bin == "" {
+		for _, candidate := range []string{"ffmpeg", "/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/home/andtho89/.local/bin/ffmpeg"} {
+			if _, err := exec.LookPath(candidate); err == nil {
+				bin = candidate
+				break
+			}
+		}
+	}
 	if bin == "" {
 		bin = "ffmpeg"
 	}
